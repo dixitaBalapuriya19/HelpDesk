@@ -1,0 +1,178 @@
+// ==========================================================================
+// HelpDesk Design System — Light & Dark Theme Tokens
+// Light mode is the default; dark mode activates via [data-theme="dark"]
+// or .theme-dark on the root/body element.
+// ==========================================================================
+
+:root,
+[data-theme='light'],
+.theme-light {
+  color-scheme: light;
+
+  // Brand Palette
+  --color-navy: #153B66;
+  --color-primary: #2563EB;
+  --color-primary-hover: #1D4ED8;
+  --color-primary-soft: #EAF2FF;
+  --color-on-primary: #FFFFFF;
+
+  // Surfaces & Backgrounds
+  --bg: #F5F7FA;
+  --surface: #FFFFFF;
+  --surface-subtle: #F8FAFC;
+  --surface-hover: #F1F5F9;
+
+  // Typography Colors
+  --text: #263445;
+  --muted: #5B6B7F;
+  --text-subtle: #64748B;
+
+  // Borders
+  --border: #E2E8F0;
+  --border-strong: #CBD5E1;
+
+  // Sidebar
+  --sidebar-bg: var(--surface);
+  --sidebar-text: var(--text);
+  --sidebar-muted: var(--muted);
+  --sidebar-hover: var(--surface-hover);
+  --sidebar-active: var(--color-primary-soft);
+  --sidebar-border: var(--border);
+
+  // Shadows
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
+  --shadow-lg: 0 10px 24px rgba(15, 23, 42, 0.12);
+
+  // Controls
+  --input-bg: #FFFFFF;
+  --disabled-bg: #F1F5F9;
+  --secondary-bg: #E2E8F0;
+  --secondary-hover: #CBD5E1;
+  --backdrop-bg: rgba(15, 23, 42, 0.45);
+  --tooltip-bg: #153B66;
+  --tooltip-text: #FFFFFF;
+
+  // Semantic Colors
+  --danger: #DC2626;
+  --danger-hover: #B91C1C;
+  --danger-soft: #FEF2F2;
+  --danger-text: #991B1B;
+  --danger-border: #FECACA;
+
+  --success: #16A34A;
+  --success-soft: #F0FDF4;
+  --success-text: #166534;
+  --success-border: #BBF7D0;
+
+  --warning: #D97706;
+  --warning-soft: #FFFBEB;
+  --warning-text: #92400E;
+  --warning-border: #FDE68A;
+
+  --info: #2563EB;
+  --info-soft: #EAF2FF;
+  --info-text: #153B66;
+  --info-border: #BFDBFE;
+
+  // Priority Semantic Tokens
+  --priority-critical-bg: #FEF2F2;
+  --priority-critical-text: #991B1B;
+  --priority-high-bg: #FFF7ED;
+  --priority-high-text: #9A3412;
+  --priority-medium-bg: #EAF2FF;
+  --priority-medium-text: #153B66;
+  --priority-low-bg: #F1F5F9;
+  --priority-low-text: #475569;
+
+  // Legacy Aliases (preserved for compatibility)
+  --primary: var(--color-primary);
+  --primary-hover: var(--color-primary-hover);
+}
+
+[data-theme='dark'],
+.theme-dark {
+  color-scheme: dark;
+
+  // Brand Palette
+  --color-navy: #0F2744;
+  --color-primary: #3B82F6;
+  --color-primary-hover: #60A5FA;
+  --color-primary-soft: rgba(59, 130, 246, 0.16);
+  --color-on-primary: #FFFFFF;
+
+  // Surfaces & Backgrounds
+  --bg: #0B1220;
+  --surface: #111B2E;
+  --surface-subtle: #162238;
+  --surface-hover: #1C2B45;
+
+  // Typography Colors
+  --text: #E6EDF6;
+  --muted: #94A3B8;
+  --text-subtle: #7C8FA6;
+
+  // Borders
+  --border: #23324D;
+  --border-strong: #33476B;
+
+  // Sidebar
+  --sidebar-bg: var(--surface);
+  --sidebar-text: var(--text);
+  --sidebar-muted: var(--muted);
+  --sidebar-hover: var(--surface-hover);
+  --sidebar-active: var(--color-primary-soft);
+  --sidebar-border: var(--border);
+
+  // Shadows
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35), 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 10px 24px rgba(0, 0, 0, 0.5);
+
+  // Controls
+  --input-bg: #0F172A;
+  --disabled-bg: #1A253A;
+  --secondary-bg: #1E293B;
+  --secondary-hover: #29384F;
+  --backdrop-bg: rgba(2, 6, 23, 0.72);
+  --tooltip-bg: #1E293B;
+  --tooltip-text: #F8FAFC;
+
+  // Semantic Colors
+  --danger: #EF4444;
+  --danger-hover: #DC2626;
+  --danger-soft: rgba(239, 68, 68, 0.16);
+  --danger-text: #FCA5A5;
+  --danger-border: rgba(239, 68, 68, 0.35);
+
+  --success: #22C55E;
+  --success-soft: rgba(34, 197, 94, 0.16);
+  --success-text: #86EFAC;
+  --success-border: rgba(34, 197, 94, 0.35);
+
+  --warning: #F59E0B;
+  --warning-soft: rgba(245, 158, 11, 0.16);
+  --warning-text: #FCD34D;
+  --warning-border: rgba(245, 158, 11, 0.35);
+
+  --info: #3B82F6;
+  --info-soft: rgba(59, 130, 246, 0.18);
+  --info-text: #93C5FD;
+  --info-border: rgba(59, 130, 246, 0.35);
+
+  // Priority Semantic Tokens
+  --priority-critical-bg: rgba(239, 68, 68, 0.18);
+  --priority-critical-text: #FCA5A5;
+  --priority-high-bg: rgba(249, 115, 22, 0.18);
+  --priority-high-text: #FDBA74;
+  --priority-medium-bg: rgba(59, 130, 246, 0.18);
+  --priority-medium-text: #93C5FD;
+  --priority-low-bg: rgba(148, 163, 184, 0.16);
+  --priority-low-text: #CBD5E1;
+
+  // Legacy Aliases
+  --primary: var(--color-primary);
+  --primary-hover: var(--color-primary-hover);
+}
