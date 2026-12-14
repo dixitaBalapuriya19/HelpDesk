@@ -34,10 +34,12 @@ Configure required secrets via .NET User Secrets inside `HelpDesk.API/`:
 cd HelpDesk.API
 dotnet user-secrets set "Jwt:Key" "<base64-or-32plus-char-secret>"
 dotnet user-secrets set "BootstrapAdmin:Email" "admin@helpdesk.local"
-dotnet user-secrets set "BootstrapAdmin:Password" "Strong!Password123"
+dotnet user-secrets set "BootstrapAdmin:Password" "<ADMIN_PASSWORD>"
 dotnet ef database update
 dotnet run
 ```
+
+> Never reuse example or placeholder credentials in any real or public deployment.
 
 See [LOCAL_AI_SETUP.md](LOCAL_AI_SETUP.md) and [LOCAL_SMTP_SETUP.md](LOCAL_SMTP_SETUP.md) for configuring live AI and SMTP credentials.
 

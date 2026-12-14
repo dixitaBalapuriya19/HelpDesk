@@ -1,0 +1,44 @@
+# ==========================================================================
+# HelpDesk Root .gitignore
+# ==========================================================================
+
+# .NET build & IDE artifacts
+**/bin/
+**/obj/
+.vs/
+*.user
+*.suo
+*.cache
+*.userosscache
+*.sln.docstates
+
+# Runtime data & attachments
+HelpDesk.API/App_Data/
+
+# Secrets & local configuration overrides
+.env
+.env.*
+!.env.example
+appsettings.Local.json
+appsettings.*.local.json
+Properties/PublishProfiles/
+*.pubxml
+*.pubxml.user
+secrets.json
+*.pfx
+*.pem
+*.key
+
+# Test results, coverage, logs & temporary files
+TestResults/
+coverage/
+*.trx
+*.coverage
+*.coveragexml
+*.log
+*.tmp
+*.temp
+
+# OS / system files
+.DS_Store
+Thumbs.db
