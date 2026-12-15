@@ -143,7 +143,10 @@ builder.Services.AddScoped<EmailOutboxProcessor>();
 builder.Services.AddHostedService<EmailOutboxHostedService>();
 builder.Services.AddScoped<IEmailService, EmailService>();
 builder.Services.AddScoped<IEmailLogService, EmailLogService>();
-builder.Services.AddHttpClient<IAiProvider, OpenAiCompatibleAiProvider>();
+builder.Services.AddHttpClient<IAiProvider, OpenAiCompatibleAiProvider>(client =>
+{
+    client.Timeout = Timeout.InfiniteTimeSpan;
+});
 builder.Services.AddScoped<IAiTicketService, AiTicketService>();
 builder.Services.AddSingleton<AiPriorityRecommendationQueue>();
 builder.Services.AddSingleton<IAiPriorityRecommendationQueue>(sp => sp.GetRequiredService<AiPriorityRecommendationQueue>());
@@ -513,6 +516,8 @@ app.UseRateLimiter();
 app.UseAuthorization();//Authorization determines whether a user is permitted to access a particular resource.
 
 app.MapHealthChecks("/health");
+// Also under /api so it is reachable through the Vercel "/api/*" rewrite for diagnostics.
+app.MapHealthChecks("/api/health");
 app.MapControllers();//This connects our controllers and their route definitions to the application's request-handling system.
 
 app.Run();

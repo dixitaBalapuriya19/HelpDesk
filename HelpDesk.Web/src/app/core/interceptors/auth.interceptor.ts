@@ -17,7 +17,10 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
 
   return next(authReq).pipe(
     catchError((error) => {
-      if (error.status === 401 && !req.url.endsWith('/auth/login')) {
+      // Only the first 401 of a session ends it: parallel dashboard calls would otherwise
+      // each trigger a logout + navigation. Login/logout calls never end the session here.
+      const isAuthCall = req.url.endsWith('/auth/login') || req.url.endsWith('/auth/logout');
+      if (error.status === 401 && !isAuthCall && authService.token() !== null) {
         authService.logout(true, false);
       }
       return throwError(() => error);

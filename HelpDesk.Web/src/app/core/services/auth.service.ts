@@ -17,6 +17,11 @@ export class AuthService {
   private readonly _user = signal<CurrentUser | null>(this.loadStoredUser());
   private sessionInit$: Observable<CurrentUser | null> | null = null;
   private sessionValidated = false;
+  private expiryTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor() {
+    this.scheduleExpiryLogout(this._token());
+  }
 
   readonly token = this._token.asReadonly();
   readonly currentUser = this._user.asReadonly();
@@ -39,6 +44,7 @@ export class AuthService {
           this._user.set(response.user);
           this.sessionValidated = true;
           this.sessionInit$ = null;
+          this.scheduleExpiryLogout(response.accessToken);
         })
       );
   }
@@ -127,6 +133,7 @@ export class AuthService {
         .subscribe();
     }
 
+    this.clearExpiryTimer();
     localStorage.removeItem(TOKEN_STORAGE_KEY);
     localStorage.removeItem(USER_STORAGE_KEY);
     this._token.set(null);
@@ -135,6 +142,50 @@ export class AuthService {
     this.sessionInit$ = null;
     if (redirect) {
       void this.router.navigate(['/login']);
+    }
+  }
+
+  /**
+   * Ends the session locally just before the JWT expires, so the app does not keep
+   * firing API calls that come back as a burst of 401 errors in the console.
+   */
+  private scheduleExpiryLogout(token: string | null): void {
+    this.clearExpiryTimer();
+    const expiresAt = token ? this.getTokenExpiry(token) : null;
+    if (expiresAt === null) {
+      return;
+    }
+
+    // setTimeout overflows above ~24.8 days; tokens here live minutes, but stay safe.
+    const delay = Math.min(Math.max(0, expiresAt - Date.now() - 5_000), 2_147_000_000);
+    this.expiryTimer = setTimeout(() => {
+      this.expiryTimer = null;
+      if (this._token() === token) {
+        this.logout(true, false);
+      }
+    }, delay);
+  }
+
+  private clearExpiryTimer(): void {
+    if (this.expiryTimer !== null) {
+      clearTimeout(this.expiryTimer);
+      this.expiryTimer = null;
+    }
+  }
+
+  private getTokenExpiry(token: string): number | null {
+    const parts = token.split('.');
+    if (parts.length !== 3) {
+      return null;
+    }
+
+    try {
+      const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+      const payload = JSON.parse(atob(padded)) as { exp?: unknown };
+      return typeof payload.exp === 'number' ? payload.exp * 1000 : null;
+    } catch {
+      return null;
     }
   }
 
