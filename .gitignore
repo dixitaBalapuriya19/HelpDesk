@@ -45,3 +45,8 @@ Thumbs.db
 
 # Deployment packages
 *.zip
+
+# Publish profiles (contain deploy credentials)
+*.publishSettings
+*.pubxml
+*.pubxml.user
