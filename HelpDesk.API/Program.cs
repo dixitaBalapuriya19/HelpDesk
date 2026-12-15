@@ -417,13 +417,43 @@ builder.Services.AddSwaggerGen(options => // This enables Swagger/OpenAPI docume
 
 var app = builder.Build();
 
-await using (var scope = app.Services.CreateAsyncScope())
+// Seed roles/admin/catalog at startup. On shared hosting the app is stopped when idle and the
+// database may be slow or briefly unreachable when it starts again; an unhandled failure here used
+// to crash startup and leave the site down (HTTP 500.30) until a manual restart. So: retry with
+// backoff, and if the database still is not ready, log it and start anyway (seeding is idempotent
+// and production data is already seeded; /api/health reports the database state).
 {
-    var seeder = scope.ServiceProvider.GetRequiredService<IdentitySeeder>();
-    await seeder.SeedAsync(app.Lifetime.ApplicationStopping);
+    var startupLogger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("HelpDesk.Startup");
+    var seedDelays = new[] { 2, 4, 8 }.Select(s => TimeSpan.FromSeconds(s)).ToArray();
 
-    var catalogSeeder = scope.ServiceProvider.GetRequiredService<CatalogSeeder>();
-    await catalogSeeder.SeedAsync(app.Lifetime.ApplicationStopping);
+    for (var attempt = 1; ; attempt++)
+    {
+        try
+        {
+            await using var scope = app.Services.CreateAsyncScope();
+
+            var seeder = scope.ServiceProvider.GetRequiredService<IdentitySeeder>();
+            await seeder.SeedAsync(app.Lifetime.ApplicationStopping);
+
+            var catalogSeeder = scope.ServiceProvider.GetRequiredService<CatalogSeeder>();
+            await catalogSeeder.SeedAsync(app.Lifetime.ApplicationStopping);
+            break;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException && attempt <= seedDelays.Length)
+        {
+            startupLogger.LogWarning(
+                "Startup seeding attempt {Attempt} failed with {ExceptionType}: {Message}. Retrying in {Delay}s.",
+                attempt, ex.GetType().Name, ex.Message, seedDelays[attempt - 1].TotalSeconds);
+            await Task.Delay(seedDelays[attempt - 1], app.Lifetime.ApplicationStopping);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            startupLogger.LogError(
+                "Startup seeding failed after {Attempts} attempts with {ExceptionType}: {Message}. Starting without seeding.",
+                attempt, ex.GetType().Name, ex.Message);
+            break;
+        }
+    }
 }
 
 app.UseExceptionHandler(errorApp =>
