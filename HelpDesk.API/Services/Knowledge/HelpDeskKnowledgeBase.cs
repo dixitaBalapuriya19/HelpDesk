@@ -11,6 +11,13 @@ public sealed record KnowledgeArticle(
     string Content);
 
 /// <summary>
+/// Represents a retrieved knowledge article together with its deterministic keyword relevance score.
+/// </summary>
+public sealed record RetrievedKnowledgeArticle(
+    KnowledgeArticle Article,
+    int Score);
+
+/// <summary>
 /// Curated, read-only knowledge catalog grounded strictly in verified HelpDesk application functionality.
 /// </summary>
 public static class HelpDeskKnowledgeBase

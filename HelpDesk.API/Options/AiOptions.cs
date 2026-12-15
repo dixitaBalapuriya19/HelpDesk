@@ -13,7 +13,7 @@ public sealed class AiOptions
     public const string DefaultOpenAiEndpoint = "https://api.openai.com/v1/chat/completions";
     public const string DefaultModel = "gpt-4o-mini";
     public const int DefaultTimeoutMs = 15_000;
-    public const int MaxSupportedTimeoutMs = 60_000;
+    public const int MaxSupportedTimeoutMs = 90_000;
     public const int DefaultMaxRetries = 2;
     public const int MaxSupportedRetries = 3;
     public const int DefaultRetryBaseDelayMs = 500;

@@ -482,6 +482,121 @@ public sealed class KnowledgeAssistantTests
             Times.Once);
     }
 
+    [Fact]
+    public async Task AskAsync_DiagnosticLogs_CoverAllEarlyReturnAndProviderBranchesWithoutExposingSecrets()
+    {
+        var retrieval = new HelpDeskKnowledgeRetrievalService();
+
+        // 1. Unsupported guard (direct + history)
+        var guardLogger = new CapturingLogger<KnowledgeAssistantService>();
+        var guardService = new KnowledgeAssistantService(
+            retrieval,
+            new Mock<IAiProvider>(MockBehavior.Strict).Object,
+            EnabledAiOptions,
+            guardLogger);
+
+        await guardService.AskAsync(new AskKnowledgeAssistantRequestDto { Question = "What is my current salary?" });
+        Assert.Contains(guardLogger.Messages, m => m.Contains("outcome=UnsupportedGuardBlocked reason=DirectPolicyMatch"));
+        Assert.DoesNotContain(guardLogger.Messages, m => m.Contains("current salary", StringComparison.OrdinalIgnoreCase));
+
+        guardLogger.Messages.Clear();
+        await guardService.AskAsync(new AskKnowledgeAssistantRequestDto
+        {
+            Question = "What about that?",
+            ConversationHistory = [new KnowledgeConversationTurnDto { Role = "user", Content = "What is my current salary?" }]
+        });
+        Assert.Contains(guardLogger.Messages, m => m.Contains("outcome=UnsupportedGuardBlocked reason=UnsupportedHistoryFollowUp"));
+
+        // 2. Zero retrieved articles
+        var noMatchLogger = new CapturingLogger<KnowledgeAssistantService>();
+        var noMatchService = new KnowledgeAssistantService(
+            retrieval,
+            new Mock<IAiProvider>(MockBehavior.Strict).Object,
+            EnabledAiOptions,
+            noMatchLogger);
+
+        await noMatchService.AskAsync(new AskKnowledgeAssistantRequestDto { Question = "Where can I book a conference room projector?" });
+        Assert.Contains(noMatchLogger.Messages, m => m.Contains("outcome=NoMatchingArticles retrievedCount=0"));
+        Assert.DoesNotContain(noMatchLogger.Messages, m => m.Contains("projector", StringComparison.OrdinalIgnoreCase));
+
+        // 3. AI disabled
+        var disabledLogger = new CapturingLogger<KnowledgeAssistantService>();
+        var disabledService = new KnowledgeAssistantService(
+            retrieval,
+            new Mock<IAiProvider>(MockBehavior.Strict).Object,
+            Options.Create(new AiOptions { Enabled = false, ApiKey = "super-secret-value" }),
+            disabledLogger);
+
+        await disabledService.AskAsync(new AskKnowledgeAssistantRequestDto { Question = "How do I raise a support ticket?" });
+        Assert.Contains(disabledLogger.Messages, m => m.Contains("retrievalSucceeded=true") && m.Contains("kb-raise-ticket:"));
+        Assert.Contains(disabledLogger.Messages, m => m.Contains("outcome=AiDisabled"));
+        Assert.DoesNotContain(disabledLogger.Messages, m => m.Contains("super-secret-value"));
+
+        // 4. Runtime configuration invalid
+        var invalidConfigLogger = new CapturingLogger<KnowledgeAssistantService>();
+        var invalidConfigService = new KnowledgeAssistantService(
+            retrieval,
+            new Mock<IAiProvider>(MockBehavior.Strict).Object,
+            Options.Create(new AiOptions
+            {
+                Enabled = true,
+                Provider = "Gemini",
+                Model = "gemini-test",
+                BaseUrl = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+                ApiKey = ""
+            }),
+            invalidConfigLogger);
+
+        await invalidConfigService.AskAsync(new AskKnowledgeAssistantRequestDto { Question = "How do I raise a support ticket?" });
+        Assert.Contains(invalidConfigLogger.Messages, m => m.Contains("outcome=InvalidAiConfiguration validationCategory=MissingApiKey"));
+
+        // 5. Provider started + succeeded
+        var successLogger = new CapturingLogger<KnowledgeAssistantService>();
+        var successProvider = new Mock<IAiProvider>();
+        successProvider
+            .Setup(p => p.AnswerKnowledgeQuestionAsync(It.IsAny<AiKnowledgeAssistantInput>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AiKnowledgeAssistantOutput(
+                "Open Create Ticket and choose Finance & Payroll.",
+                CanAnswer: true,
+                SuggestCreateTicket: false,
+                CitedArticleIds: ["kb-raise-ticket"],
+                ModelName: "gemini-test"));
+
+        var successService = new KnowledgeAssistantService(retrieval, successProvider.Object, EnabledAiOptions, successLogger);
+        await successService.AskAsync(new AskKnowledgeAssistantRequestDto { Question = "How do I raise a support ticket?" });
+        Assert.Contains(successLogger.Messages, m => m.Contains("outcome=ProviderInvocationStarted") && m.Contains("model=gemini-test"));
+        Assert.Contains(successLogger.Messages, m => m.Contains("outcome=ProviderInvocationSucceeded") && m.Contains("validCitationCount=1"));
+        Assert.DoesNotContain(successLogger.Messages, m => m.Contains("test-key"));
+        Assert.DoesNotContain(successLogger.Messages, m => m.Contains("How do I raise"));
+
+        // 6. Grounding rejection
+        var groundingLogger = new CapturingLogger<KnowledgeAssistantService>();
+        var groundingProvider = new Mock<IAiProvider>();
+        groundingProvider
+            .Setup(p => p.AnswerKnowledgeQuestionAsync(It.IsAny<AiKnowledgeAssistantInput>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AiKnowledgeAssistantOutput(
+                "Ungrounded answer",
+                CanAnswer: true,
+                SuggestCreateTicket: false,
+                CitedArticleIds: ["unknown-id"],
+                ModelName: "gemini-test"));
+
+        var groundingService = new KnowledgeAssistantService(retrieval, groundingProvider.Object, EnabledAiOptions, groundingLogger);
+        await groundingService.AskAsync(new AskKnowledgeAssistantRequestDto { Question = "How do I raise a support ticket?" });
+        Assert.Contains(groundingLogger.Messages, m => m.Contains("outcome=GroundingValidationRejected"));
+
+        // 7. Provider HTTP exception
+        var errorLogger = new CapturingLogger<KnowledgeAssistantService>();
+        var errorProvider = new Mock<IAiProvider>();
+        errorProvider
+            .Setup(p => p.AnswerKnowledgeQuestionAsync(It.IsAny<AiKnowledgeAssistantInput>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("Not Found", null, HttpStatusCode.NotFound));
+
+        var errorService = new KnowledgeAssistantService(retrieval, errorProvider.Object, EnabledAiOptions, errorLogger);
+        await errorService.AskAsync(new AskKnowledgeAssistantRequestDto { Question = "How do I raise a support ticket?" });
+        Assert.Contains(errorLogger.Messages, m => m.Contains("outcome=ProviderInvocationFailed") && m.Contains("exceptionType=HttpRequestException") && m.Contains("httpStatusCode=404"));
+    }
+
     private sealed class CapturingLogger<T> : ILogger<T>
     {
         public List<string> Messages { get; } = [];

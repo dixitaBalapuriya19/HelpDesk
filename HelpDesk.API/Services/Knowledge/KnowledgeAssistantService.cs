@@ -91,6 +91,10 @@ public sealed partial class KnowledgeAssistantService : IKnowledgeAssistantServi
 
         if (UnsupportedPersonalOrPolicyRegex().IsMatch(rawQuestion))
         {
+            _logger.LogInformation(
+                "KnowledgeAssistant.Ask outcome=UnsupportedGuardBlocked reason=DirectPolicyMatch historyTurnCount={HistoryTurnCount}.",
+                request.ConversationHistory?.Count ?? 0);
+
             return TicketOperationResult<KnowledgeAssistantResponseDto>.Success(
                 CreateFallbackResponse(UnsupportedPersonalOrPolicyAnswer));
         }
@@ -104,6 +108,10 @@ public sealed partial class KnowledgeAssistantService : IKnowledgeAssistantServi
         if (hasUnsupportedHistory &&
             (IsContextualFollowUp(rawQuestion) || _retrievalService.RetrieveRelevantArticles(redactedQuestion, null).Count == 0))
         {
+            _logger.LogInformation(
+                "KnowledgeAssistant.Ask outcome=UnsupportedGuardBlocked reason=UnsupportedHistoryFollowUp historyTurnCount={HistoryTurnCount}.",
+                recentRawUserQuestions.Count);
+
             return TicketOperationResult<KnowledgeAssistantResponseDto>.Success(
                 CreateFallbackResponse(UnsupportedPersonalOrPolicyAnswer));
         }
@@ -114,18 +122,45 @@ public sealed partial class KnowledgeAssistantService : IKnowledgeAssistantServi
             .Select(h => h.RedactedContent)
             .ToList();
 
-        var retrievedArticles = _retrievalService.RetrieveRelevantArticles(
+        var retrievedWithScores = _retrievalService.RetrieveRelevantArticlesWithScores(
             redactedQuestion,
             recentUserQuestions);
 
-        if (retrievedArticles.Count == 0)
+        if (retrievedWithScores.Count == 0)
         {
+            _logger.LogInformation(
+                "KnowledgeAssistant.Ask outcome=NoMatchingArticles retrievedCount=0 historyTurnCount={HistoryTurnCount}.",
+                sanitizedHistory.Count);
+
             return TicketOperationResult<KnowledgeAssistantResponseDto>.Success(
                 CreateFallbackResponse(DefaultFallbackAnswer));
         }
 
-        if (!_aiOptions.Enabled || !_aiOptions.TryValidate(out _))
+        var retrievedArticles = retrievedWithScores.Select(r => r.Article).ToList();
+        var retrievedSummary = string.Join(
+            ", ",
+            retrievedWithScores.Select(r => $"{r.Article.Id}:{r.Score}"));
+
+        _logger.LogInformation(
+            "KnowledgeAssistant.Ask retrievalSucceeded=true retrievedCount={RetrievedCount} retrievedArticles={RetrievedArticles} historyTurnCount={HistoryTurnCount}.",
+            retrievedWithScores.Count,
+            retrievedSummary,
+            sanitizedHistory.Count);
+
+        if (!_aiOptions.Enabled)
         {
+            _logger.LogWarning("KnowledgeAssistant.Ask outcome=AiDisabled reason=AiOptionsDisabled.");
+
+            return TicketOperationResult<KnowledgeAssistantResponseDto>.Success(
+                CreateFallbackResponse(DefaultFallbackAnswer));
+        }
+
+        if (!_aiOptions.TryValidate(out var validationError))
+        {
+            _logger.LogWarning(
+                "KnowledgeAssistant.Ask outcome=InvalidAiConfiguration validationCategory={ValidationCategory}.",
+                ClassifyConfigurationValidationError(validationError));
+
             return TicketOperationResult<KnowledgeAssistantResponseDto>.Success(
                 CreateFallbackResponse(DefaultFallbackAnswer));
         }
@@ -139,9 +174,17 @@ public sealed partial class KnowledgeAssistantService : IKnowledgeAssistantServi
 
         try
         {
+            _logger.LogInformation(
+                "KnowledgeAssistant.Ask outcome=ProviderInvocationStarted provider={Provider} model={Model} articleCount={ArticleCount} historyTurnCount={HistoryTurnCount}.",
+                _aiOptions.Provider,
+                _aiOptions.Model,
+                retrievedArticles.Count,
+                sanitizedHistory.Count);
+
             var output = await _aiProvider.AnswerKnowledgeQuestionAsync(providerInput, cancellationToken);
             var articleLookup = retrievedArticles.ToDictionary(a => a.Id, StringComparer.OrdinalIgnoreCase);
 
+            var rawCitationCount = output.CitedArticleIds?.Count ?? 0;
             var validCitations = (output.CitedArticleIds ?? [])
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .Where(id => articleLookup.ContainsKey(id))
@@ -155,8 +198,16 @@ public sealed partial class KnowledgeAssistantService : IKnowledgeAssistantServi
                 .ToList();
 
             var answerText = output.Answer?.Trim() ?? string.Empty;
+            var responseModel = string.IsNullOrWhiteSpace(output.ModelName) ? _aiOptions.Model : output.ModelName;
             if (string.IsNullOrWhiteSpace(answerText))
             {
+                _logger.LogWarning(
+                    "KnowledgeAssistant.Ask outcome=ProviderResponseEmpty provider={Provider} model={Model} returnedCanAnswer={CanAnswer} rawCitationCount={RawCitationCount}.",
+                    _aiOptions.Provider,
+                    responseModel,
+                    output.CanAnswer,
+                    rawCitationCount);
+
                 return TicketOperationResult<KnowledgeAssistantResponseDto>.Success(
                     CreateFallbackResponse(DefaultFallbackAnswer));
             }
@@ -164,15 +215,31 @@ public sealed partial class KnowledgeAssistantService : IKnowledgeAssistantServi
             // Enforce grounding: an answer claiming CanAnswer=true must cite at least one retrieved article.
             if (output.CanAnswer && validCitations.Count == 0)
             {
+                _logger.LogWarning(
+                    "KnowledgeAssistant.Ask outcome=GroundingValidationRejected provider={Provider} model={Model} returnedCanAnswer={CanAnswer} rawCitationCount={RawCitationCount} validCitationCount=0.",
+                    _aiOptions.Provider,
+                    responseModel,
+                    output.CanAnswer,
+                    rawCitationCount);
+
                 return TicketOperationResult<KnowledgeAssistantResponseDto>.Success(
                     CreateFallbackResponse(DefaultFallbackAnswer));
             }
+
+            var suggestCreateTicket = output.SuggestCreateTicket || !output.CanAnswer;
+            _logger.LogInformation(
+                "KnowledgeAssistant.Ask outcome=ProviderInvocationSucceeded provider={Provider} model={Model} canAnswer={CanAnswer} validCitationCount={ValidCitationCount} suggestCreateTicket={SuggestCreateTicket}.",
+                _aiOptions.Provider,
+                responseModel,
+                output.CanAnswer,
+                validCitations.Count,
+                suggestCreateTicket);
 
             return TicketOperationResult<KnowledgeAssistantResponseDto>.Success(new KnowledgeAssistantResponseDto
             {
                 Answer = answerText,
                 CanAnswer = output.CanAnswer,
-                SuggestCreateTicket = output.SuggestCreateTicket || !output.CanAnswer,
+                SuggestCreateTicket = suggestCreateTicket,
                 Citations = validCitations
             });
         }
@@ -182,13 +249,59 @@ public sealed partial class KnowledgeAssistantService : IKnowledgeAssistantServi
         }
         catch (Exception ex)
         {
+            int? httpStatusCode = ex is HttpRequestException httpEx && httpEx.StatusCode.HasValue
+                ? (int)httpEx.StatusCode.Value
+                : null;
+
             _logger.LogWarning(
-                "Knowledge assistant provider call failed with {ExceptionType}. Returning safe fallback.",
-                ex.GetType().Name);
+                "KnowledgeAssistant.Ask outcome=ProviderInvocationFailed provider={Provider} model={Model} exceptionType={ExceptionType} httpStatusCode={HttpStatusCode}.",
+                _aiOptions.Provider,
+                _aiOptions.Model,
+                ex.GetType().Name,
+                httpStatusCode);
 
             return TicketOperationResult<KnowledgeAssistantResponseDto>.Success(
                 CreateFallbackResponse(DefaultFallbackAnswer));
         }
+    }
+
+    private static string ClassifyConfigurationValidationError(string? validationError)
+    {
+        if (string.IsNullOrWhiteSpace(validationError))
+        {
+            return "InvalidConfiguration";
+        }
+
+        if (validationError.Contains("ApiKey", StringComparison.OrdinalIgnoreCase))
+        {
+            return "MissingApiKey";
+        }
+        if (validationError.Contains("BaseUrl", StringComparison.OrdinalIgnoreCase))
+        {
+            return "InvalidBaseUrl";
+        }
+        if (validationError.Contains("Provider", StringComparison.OrdinalIgnoreCase))
+        {
+            return "MissingProvider";
+        }
+        if (validationError.Contains("Model", StringComparison.OrdinalIgnoreCase))
+        {
+            return "MissingModel";
+        }
+        if (validationError.Contains("TimeoutMs", StringComparison.OrdinalIgnoreCase))
+        {
+            return "InvalidTimeoutMs";
+        }
+        if (validationError.Contains("MaxRetries", StringComparison.OrdinalIgnoreCase))
+        {
+            return "InvalidMaxRetries";
+        }
+        if (validationError.Contains("Retry", StringComparison.OrdinalIgnoreCase))
+        {
+            return "InvalidRetryDelay";
+        }
+
+        return "InvalidConfiguration";
     }
 
     private static bool IsContextualFollowUp(string question)

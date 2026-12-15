@@ -28,6 +28,14 @@ public sealed partial class HelpDeskKnowledgeRetrievalService : IKnowledgeRetrie
     public IReadOnlyList<KnowledgeArticle> RetrieveRelevantArticles(
         string question,
         IReadOnlyList<string>? recentUserQuestions = null,
+        int maxResults = 3) =>
+        RetrieveRelevantArticlesWithScores(question, recentUserQuestions, maxResults)
+            .Select(x => x.Article)
+            .ToList();
+
+    public IReadOnlyList<RetrievedKnowledgeArticle> RetrieveRelevantArticlesWithScores(
+        string question,
+        IReadOnlyList<string>? recentUserQuestions = null,
         int maxResults = 3)
     {
         if (string.IsNullOrWhiteSpace(question) || maxResults <= 0)
@@ -57,20 +65,19 @@ public sealed partial class HelpDeskKnowledgeRetrievalService : IKnowledgeRetrie
             }
         }
 
-        var scored = new List<(KnowledgeArticle Article, int Score)>();
+        var scored = new List<RetrievedKnowledgeArticle>();
         foreach (var article in HelpDeskKnowledgeBase.Articles)
         {
             var score = ScoreArticle(article, primaryTokens, combinedTokens, hasFollowUpCue);
             if (score >= MinRelevanceScore)
             {
-                scored.Add((article, score));
+                scored.Add(new RetrievedKnowledgeArticle(article, score));
             }
         }
 
         return scored
             .OrderByDescending(x => x.Score)
             .Take(maxResults)
-            .Select(x => x.Article)
             .ToList();
     }
 

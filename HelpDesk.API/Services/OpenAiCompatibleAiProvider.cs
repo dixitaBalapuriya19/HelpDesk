@@ -6,6 +6,7 @@ using System.Text.Json;
 using HelpDesk.API.Models.Enums;
 using HelpDesk.API.Options;
 using HelpDesk.API.Services.Interfaces;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 namespace HelpDesk.API.Services;
@@ -18,19 +19,36 @@ public sealed class OpenAiCompatibleAiProvider : IAiProvider
     private const int MaxExplanationLength = 2000;
     private const int MaxSummaryLength = 4000;
     private const int MaxModelNameLength = 100;
+    private const int MaxTotalAttempts = 2;
+    private const int MaxReasonableRetryAfterMs = 300_000;
 
     private readonly HttpClient _httpClient;
     private readonly AiOptions _options;
     private readonly ILogger<OpenAiCompatibleAiProvider> _logger;
+    private readonly Func<int, CancellationToken, Task> _delayAsync;
+    private readonly Func<int, int, int> _jitterProvider;
 
+    [ActivatorUtilitiesConstructor]
     public OpenAiCompatibleAiProvider(
         HttpClient httpClient,
         IOptions<AiOptions> options,
         ILogger<OpenAiCompatibleAiProvider> logger)
+        : this(httpClient, options, logger, null, null)
+    {
+    }
+
+    public OpenAiCompatibleAiProvider(
+        HttpClient httpClient,
+        IOptions<AiOptions> options,
+        ILogger<OpenAiCompatibleAiProvider> logger,
+        Func<int, CancellationToken, Task>? delayAsync,
+        Func<int, int, int>? jitterProvider = null)
     {
         _httpClient = httpClient;
         _options = options.Value;
         _logger = logger;
+        _delayAsync = delayAsync ?? ((ms, ct) => Task.Delay(ms, ct));
+        _jitterProvider = jitterProvider ?? ((min, maxExclusive) => Random.Shared.Next(min, maxExclusive));
     }
 
     /// <inheritdoc />
@@ -341,7 +359,7 @@ public sealed class OpenAiCompatibleAiProvider : IAiProvider
         var endpoint = _options.ResolveEndpointUrl();
         var timeoutMs = Math.Clamp(_options.TimeoutMs, 1_000, AiOptions.MaxSupportedTimeoutMs);
         var maxRetries = Math.Clamp(_options.MaxRetries, 0, AiOptions.MaxSupportedRetries);
-        var maxAttempts = 1 + maxRetries;
+        var maxAttempts = Math.Min(MaxTotalAttempts, 1 + maxRetries);
         var baseDelayMs = Math.Clamp(_options.RetryBaseDelayMs, 0, AiOptions.MaxSupportedRetryDelayMs);
         var maxDelayMs = Math.Clamp(_options.RetryMaxDelayMs, baseDelayMs, AiOptions.MaxSupportedRetryDelayMs);
         var modelName = _options.Model.Trim();
@@ -379,17 +397,31 @@ public sealed class OpenAiCompatibleAiProvider : IAiProvider
 
             try
             {
+                _logger.LogInformation(
+                    "AI provider {Provider} model {Model} attempt {Attempt}/{MaxAttempts} started.",
+                    _options.Provider,
+                    modelName,
+                    attempt,
+                    maxAttempts);
+
                 using var response = await _httpClient.SendAsync(request, linkedCts.Token);
                 if (!response.IsSuccessStatusCode)
                 {
                     var statusCode = (int)response.StatusCode;
-                    var isTransient = IsTransientStatusCode(response.StatusCode);
+                    var isRetryable = IsRetryableResponse(response, out var retryAfterMs);
 
-                    if (isTransient && attempt < maxAttempts)
+                    if (isRetryable && attempt < maxAttempts)
                     {
                         var remainingMs = timeoutMs - stopwatch.ElapsedMilliseconds;
                         if (remainingMs <= 0)
                         {
+                            _logger.LogWarning(
+                                "AI provider {Provider} model {Model} timed out after {TimeoutMs}ms before retry on attempt {Attempt}/{MaxAttempts}.",
+                                _options.Provider,
+                                modelName,
+                                timeoutMs,
+                                attempt,
+                                maxAttempts);
                             throw new TimeoutException("AI provider operation timed out before retry.");
                         }
 
@@ -398,10 +430,11 @@ public sealed class OpenAiCompatibleAiProvider : IAiProvider
                             baseDelayMs,
                             maxDelayMs,
                             remainingMs,
-                            response.Headers.RetryAfter);
+                            retryAfterMs,
+                            _jitterProvider);
 
                         _logger.LogWarning(
-                            "AI provider {Provider} model {Model} transient HTTP {StatusCode} on attempt {Attempt}/{MaxAttempts} (RetryDelayMs={RetryDelayMs}, RetryAfterApplied={RetryAfterApplied}).",
+                            "AI provider {Provider} model {Model} scheduling retry after HTTP {StatusCode} on attempt {Attempt}/{MaxAttempts} (RetryDelayMs={RetryDelayMs}, RetryAfterApplied={RetryAfterApplied}).",
                             _options.Provider,
                             modelName,
                             statusCode,
@@ -417,20 +450,29 @@ public sealed class OpenAiCompatibleAiProvider : IAiProvider
 
                         if (delayMs > 0)
                         {
-                            await Task.Delay(delayMs, linkedCts.Token);
+                            await _delayAsync(delayMs, linkedCts.Token);
                         }
 
                         continue;
                     }
 
+                    if (isRetryable && attempt >= maxAttempts)
+                    {
+                        _logger.LogWarning(
+                            "AI provider {Provider} model {Model} exhausted all {MaxAttempts} attempts (LastStatusCode={StatusCode}).",
+                            _options.Provider,
+                            modelName,
+                            maxAttempts,
+                            statusCode);
+                    }
+
                     _logger.LogWarning(
-                        "AI provider {Provider} model {Model} failed with {FailureKind} HTTP {StatusCode} on attempt {Attempt}/{MaxAttempts}.",
+                        "AI provider {Provider} model {Model} final failure on attempt {Attempt}/{MaxAttempts} (StatusCode={StatusCode}, ExceptionType=HttpRequestException).",
                         _options.Provider,
                         modelName,
-                        isTransient ? "transient" : "permanent",
-                        statusCode,
                         attempt,
-                        maxAttempts);
+                        maxAttempts,
+                        statusCode);
 
                     throw new HttpRequestException(
                         $"AI provider returned HTTP {statusCode}.",
@@ -489,6 +531,13 @@ public sealed class OpenAiCompatibleAiProvider : IAiProvider
                         throw new InvalidOperationException("AI provider response contained empty message content.");
                     }
 
+                    _logger.LogInformation(
+                        "AI provider {Provider} model {Model} attempt {Attempt}/{MaxAttempts} succeeded.",
+                        _options.Provider,
+                        modelName,
+                        attempt,
+                        maxAttempts);
+
                     return (StripMarkdownJsonFence(messageContent), modelUsed);
                 }
             }
@@ -519,25 +568,49 @@ public sealed class OpenAiCompatibleAiProvider : IAiProvider
                 var isTransient = !ex.StatusCode.HasValue || IsTransientStatusCode(ex.StatusCode.Value);
                 if (!isTransient || attempt >= maxAttempts)
                 {
+                    if (isTransient && attempt >= maxAttempts)
+                    {
+                        _logger.LogWarning(
+                            "AI provider {Provider} model {Model} exhausted all {MaxAttempts} attempts (LastStatusCode={StatusCode}).",
+                            _options.Provider,
+                            modelName,
+                            maxAttempts,
+                            ex.StatusCode.HasValue ? (int)ex.StatusCode.Value : null);
+                    }
+
                     _logger.LogWarning(
-                        "AI provider {Provider} model {Model} failed with {FailureKind} network/HTTP error on attempt {Attempt}/{MaxAttempts}.",
+                        "AI provider {Provider} model {Model} final failure on attempt {Attempt}/{MaxAttempts} (StatusCode={StatusCode}, ExceptionType=HttpRequestException).",
                         _options.Provider,
                         modelName,
-                        isTransient ? "transient" : "permanent",
                         attempt,
-                        maxAttempts);
+                        maxAttempts,
+                        ex.StatusCode.HasValue ? (int)ex.StatusCode.Value : null);
                     throw;
                 }
 
                 var remainingMs = timeoutMs - stopwatch.ElapsedMilliseconds;
                 if (remainingMs <= 0)
                 {
+                    _logger.LogWarning(
+                        "AI provider {Provider} model {Model} timed out after {TimeoutMs}ms before retry on attempt {Attempt}/{MaxAttempts}.",
+                        _options.Provider,
+                        modelName,
+                        timeoutMs,
+                        attempt,
+                        maxAttempts);
                     throw new TimeoutException("AI provider operation timed out before retry.", ex);
                 }
 
-                var (delayMs, _) = ComputeRetryDelayMs(attempt, baseDelayMs, maxDelayMs, remainingMs, retryAfter: null);
+                var (delayMs, _) = ComputeRetryDelayMs(
+                    attempt,
+                    baseDelayMs,
+                    maxDelayMs,
+                    remainingMs,
+                    retryAfterMs: 0,
+                    _jitterProvider);
+
                 _logger.LogWarning(
-                    "AI provider {Provider} model {Model} transient network error on attempt {Attempt}/{MaxAttempts} (RetryDelayMs={RetryDelayMs}).",
+                    "AI provider {Provider} model {Model} scheduling retry after network error on attempt {Attempt}/{MaxAttempts} (RetryDelayMs={RetryDelayMs}).",
                     _options.Provider,
                     modelName,
                     attempt,
@@ -548,7 +621,7 @@ public sealed class OpenAiCompatibleAiProvider : IAiProvider
                 {
                     try
                     {
-                        await Task.Delay(delayMs, linkedCts.Token);
+                        await _delayAsync(delayMs, linkedCts.Token);
                     }
                     catch (OperationCanceledException cancelEx) when (cancellationToken.IsCancellationRequested)
                     {
@@ -556,6 +629,13 @@ public sealed class OpenAiCompatibleAiProvider : IAiProvider
                     }
                     catch (OperationCanceledException timeoutEx)
                     {
+                        _logger.LogWarning(
+                            "AI provider {Provider} model {Model} timed out after {TimeoutMs}ms during retry delay on attempt {Attempt}/{MaxAttempts}.",
+                            _options.Provider,
+                            modelName,
+                            timeoutMs,
+                            attempt,
+                            maxAttempts);
                         throw new TimeoutException("AI provider operation timed out during retry delay.", timeoutEx);
                     }
                 }
@@ -565,9 +645,53 @@ public sealed class OpenAiCompatibleAiProvider : IAiProvider
         throw lastException ?? new InvalidOperationException("AI provider call failed.");
     }
 
+    private static bool IsRetryableResponse(HttpResponseMessage response, out long retryAfterMs)
+    {
+        retryAfterMs = 0;
+        if (response.StatusCode == HttpStatusCode.TooManyRequests)
+        {
+            return TryGetReasonableRetryAfterMs(response.Headers.RetryAfter, out retryAfterMs);
+        }
+
+        return IsTransientStatusCode(response.StatusCode);
+    }
+
+    private static bool TryGetReasonableRetryAfterMs(RetryConditionHeaderValue? retryAfter, out long retryAfterMs)
+    {
+        retryAfterMs = 0;
+        if (retryAfter is null)
+        {
+            return false;
+        }
+
+        if (retryAfter.Delta is { } delta)
+        {
+            if (delta <= TimeSpan.Zero || delta.TotalMilliseconds > MaxReasonableRetryAfterMs)
+            {
+                return false;
+            }
+
+            retryAfterMs = (long)Math.Ceiling(delta.TotalMilliseconds);
+            return true;
+        }
+
+        if (retryAfter.Date is { } date)
+        {
+            var deltaFromNow = (date - DateTimeOffset.UtcNow).TotalMilliseconds;
+            if (deltaFromNow <= 0 || deltaFromNow > MaxReasonableRetryAfterMs)
+            {
+                return false;
+            }
+
+            retryAfterMs = (long)Math.Ceiling(deltaFromNow);
+            return true;
+        }
+
+        return false;
+    }
+
     private static bool IsTransientStatusCode(HttpStatusCode statusCode) =>
         statusCode is HttpStatusCode.RequestTimeout
-            or HttpStatusCode.TooManyRequests
             or HttpStatusCode.InternalServerError
             or HttpStatusCode.BadGateway
             or HttpStatusCode.ServiceUnavailable
@@ -578,36 +702,18 @@ public sealed class OpenAiCompatibleAiProvider : IAiProvider
         int baseDelayMs,
         int maxDelayMs,
         long remainingMs,
-        RetryConditionHeaderValue? retryAfter)
+        long retryAfterMs,
+        Func<int, int, int> jitterProvider)
     {
         var exponentialMs = baseDelayMs <= 0
             ? 0L
             : Math.Min(maxDelayMs, (long)(baseDelayMs * Math.Pow(2, attempt - 1)));
 
         var jitterRange = exponentialMs > 0 ? Math.Max(1, (int)(exponentialMs * 0.25)) : 0;
-        var jitterMs = jitterRange > 0 ? Random.Shared.Next(0, jitterRange + 1) : 0;
+        var jitterMs = jitterRange > 0 ? jitterProvider(0, jitterRange + 1) : 0;
         var backoffWithJitterMs = Math.Min(maxDelayMs, exponentialMs + jitterMs);
 
-        long retryAfterMs = 0;
-        var retryAfterApplied = false;
-        if (retryAfter is not null)
-        {
-            if (retryAfter.Delta is { } delta && delta.TotalMilliseconds > 0)
-            {
-                retryAfterMs = (long)Math.Ceiling(delta.TotalMilliseconds);
-                retryAfterApplied = true;
-            }
-            else if (retryAfter.Date is { } date)
-            {
-                var deltaFromNow = (date - DateTimeOffset.UtcNow).TotalMilliseconds;
-                if (deltaFromNow > 0)
-                {
-                    retryAfterMs = (long)Math.Ceiling(deltaFromNow);
-                    retryAfterApplied = true;
-                }
-            }
-        }
-
+        var retryAfterApplied = retryAfterMs > 0;
         var boundedRetryAfterMs = retryAfterApplied ? Math.Min(retryAfterMs, maxDelayMs) : 0L;
         var targetDelayMs = Math.Max(backoffWithJitterMs, boundedRetryAfterMs);
         var cappedDelayMs = (int)Math.Clamp(targetDelayMs, 0L, Math.Max(0L, remainingMs));

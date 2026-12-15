@@ -6,6 +6,7 @@ using HelpDesk.API.Options;
 using HelpDesk.API.Services;
 using HelpDesk.API.Services.Interfaces;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
@@ -121,6 +122,13 @@ public sealed class AiProviderHardeningTests
         var explicitBound = explicitConfig.GetSection(AiOptions.SectionName).Get<AiOptions>() ?? new AiOptions();
         Assert.Equal(45_000, explicitBound.TimeoutMs);
         Assert.True(explicitBound.TryValidate(out _));
+
+        var maxValid = CreateOptions(timeoutMs: 90_000);
+        Assert.True(maxValid.TryValidate(out _));
+
+        var tooHigh = CreateOptions(timeoutMs: 90_001);
+        Assert.False(tooHigh.TryValidate(out var err));
+        Assert.Contains("90000", err);
     }
 
     [Theory]
@@ -214,7 +222,7 @@ public sealed class AiProviderHardeningTests
     {
         var handler = new SequenceHttpMessageHandler((attempt, _, _) =>
         {
-            if (attempt <= 2)
+            if (attempt == 1)
             {
                 throw new HttpRequestException("Temporary socket reset");
             }
@@ -232,7 +240,7 @@ public sealed class AiProviderHardeningTests
         var result = await provider.RecommendPriorityAsync(
             new AiPriorityRecommendationInput("Finance", "Pay", TicketPriority.Medium, "T", "D"));
 
-        Assert.Equal(3, handler.CallCount);
+        Assert.Equal(2, handler.CallCount); // Capped at maximum of 2 total attempts
         Assert.Equal(TicketPriority.Critical, result.RecommendedPriority);
     }
 
@@ -250,7 +258,131 @@ public sealed class AiProviderHardeningTests
         await Assert.ThrowsAsync<HttpRequestException>(() =>
             provider.RecommendPriorityAsync(new AiPriorityRecommendationInput("C", "S", TicketPriority.Low, "T", "D")));
 
-        Assert.Equal(3, handler.CallCount); // 1 initial + 2 retries
+        Assert.Equal(2, handler.CallCount); // Capped at maximum of 2 total attempts
+    }
+
+    [Fact]
+    public async Task Http429_WithoutValidRetryAfter_IsNotRetried()
+    {
+        // Missing Retry-After
+        var missingHandler = new SequenceHttpMessageHandler((_, _, _) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.TooManyRequests)));
+
+        var missingProvider = new OpenAiCompatibleAiProvider(
+            new HttpClient(missingHandler),
+            Options.Create(CreateOptions(maxRetries: 2, baseDelayMs: 1, maxDelayMs: 10)),
+            NullLogger<OpenAiCompatibleAiProvider>.Instance);
+
+        await Assert.ThrowsAsync<HttpRequestException>(() =>
+            missingProvider.SummarizeTicketAsync(
+                new AiTicketSummaryInput("HD-1", "Cat", "Sub", TicketStatus.New, TicketPriority.Low, "T", "D", [], ["New"], "None")));
+        Assert.Equal(1, missingHandler.CallCount);
+
+        // Zero-second Retry-After
+        var zeroHandler = new SequenceHttpMessageHandler((_, _, _) =>
+        {
+            var res = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+            res.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.Zero);
+            return Task.FromResult(res);
+        });
+
+        var zeroProvider = new OpenAiCompatibleAiProvider(
+            new HttpClient(zeroHandler),
+            Options.Create(CreateOptions(maxRetries: 2, baseDelayMs: 1, maxDelayMs: 10)),
+            NullLogger<OpenAiCompatibleAiProvider>.Instance);
+
+        await Assert.ThrowsAsync<HttpRequestException>(() =>
+            zeroProvider.SummarizeTicketAsync(
+                new AiTicketSummaryInput("HD-1", "Cat", "Sub", TicketStatus.New, TicketPriority.Low, "T", "D", [], ["New"], "None")));
+        Assert.Equal(1, zeroHandler.CallCount);
+    }
+
+    [Fact]
+    public async Task Retry_RecreatesRequestAndDisposesPreviousResponse_WithDeterministicDelayAndLogs()
+    {
+        var requests = new List<HttpRequestMessage>();
+        var contents = new List<HttpContent?>();
+        var disposedResponses = new List<bool>();
+        var recordedDelays = new List<int>();
+        var logger = new CapturingLogger<OpenAiCompatibleAiProvider>();
+
+        var handler = new SequenceHttpMessageHandler((attempt, req, _) =>
+        {
+            requests.Add(req);
+            contents.Add(req.Content);
+            if (attempt == 1)
+            {
+                var tracked = new TrackedHttpResponseMessage(
+                    HttpStatusCode.ServiceUnavailable,
+                    () => disposedResponses.Add(true));
+                return Task.FromResult<HttpResponseMessage>(tracked);
+            }
+
+            return Task.FromResult(JsonResponse(
+                HttpStatusCode.OK,
+                WrapOpenAiContent("{\"answer\":\"Open Create Ticket.\",\"canAnswer\":true,\"suggestCreateTicket\":false,\"citedArticleIds\":[\"kb-raise-ticket\"]}")));
+        });
+
+        var options = CreateOptions(maxRetries: 2, baseDelayMs: 100, maxDelayMs: 500, timeoutMs: 90_000);
+        options.Model = "gemini-4-hydrogen";
+
+        var provider = new OpenAiCompatibleAiProvider(
+            new HttpClient(handler),
+            Options.Create(options),
+            logger,
+            delayAsync: (ms, _) =>
+            {
+                recordedDelays.Add(ms);
+                return Task.CompletedTask;
+            },
+            jitterProvider: (min, _) => min + 10);
+
+        var result = await provider.AnswerKnowledgeQuestionAsync(
+            new AiKnowledgeAssistantInput(
+                "How do I raise a support ticket?",
+                [],
+                [new AiKnowledgeArticleInput("kb-raise-ticket", "Raising a Support Ticket", "Ticket Creation", "Guide")]));
+
+        Assert.True(result.CanAnswer);
+        Assert.Equal(2, handler.CallCount);
+        Assert.Equal(2, requests.Count);
+        Assert.NotSame(requests[0], requests[1]);
+        Assert.NotSame(contents[0], contents[1]);
+        Assert.Single(disposedResponses);
+        Assert.Equal([110], recordedDelays);
+        Assert.Contains(logger.Messages, m => m.Contains("attempt 1/2 started"));
+        Assert.Contains(logger.Messages, m => m.Contains("scheduling retry after HTTP 503 on attempt 1/2"));
+        Assert.Contains(logger.Messages, m => m.Contains("attempt 2/2 succeeded"));
+        Assert.DoesNotContain(logger.Messages, m => m.Contains("test-secret-key"));
+    }
+
+    private sealed class TrackedHttpResponseMessage : HttpResponseMessage
+    {
+        private readonly Action _onDispose;
+
+        public TrackedHttpResponseMessage(HttpStatusCode statusCode, Action onDispose)
+            : base(statusCode)
+        {
+            _onDispose = onDispose;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _onDispose();
+            }
+            base.Dispose(disposing);
+        }
+    }
+
+    private sealed class CapturingLogger<T> : ILogger<T>
+    {
+        public List<string> Messages { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Messages.Add(formatter(state, exception));
     }
 
     [Theory]
