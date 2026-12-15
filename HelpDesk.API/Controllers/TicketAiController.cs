@@ -30,6 +30,7 @@ public class TicketAiController : ControllerBase
     /// </summary>
     [HttpGet("priority-recommendation")]
     [ProducesResponseType(typeof(AiPriorityRecommendationResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -47,7 +48,12 @@ public class TicketAiController : ControllerBase
             currentUserId,
             cancellationToken);
 
-        return result.Succeeded ? Ok(result.Data) : ToErrorResult(result);
+        if (!result.Succeeded)
+        {
+            return ToErrorResult(result);
+        }
+
+        return result.Data is null ? NoContent() : Ok(result.Data);
     }
 
     /// <summary>

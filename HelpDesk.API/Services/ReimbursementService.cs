@@ -294,7 +294,10 @@ public sealed class ReimbursementService : IReimbursementService
         if (dto is null ||
             !IsExpenseReimbursementCategory(dto.CategoryName, dto.SubCategoryName))
         {
-            return TicketOperationResult<ReimbursementDetailResponseDto>.NotFound("Reimbursement details were not found.");
+            var ticketIsVisible = await visibleTicketIds.AnyAsync(cancellationToken);
+            return ticketIsVisible
+                ? TicketOperationResult<ReimbursementDetailResponseDto>.Success(null!)
+                : TicketOperationResult<ReimbursementDetailResponseDto>.NotFound("Reimbursement details were not found.");
         }
 
         var threshold = await SystemSettingsService.GetEffectiveReimbursementThresholdAsync(

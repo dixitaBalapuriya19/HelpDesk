@@ -282,6 +282,10 @@ public sealed class KnowledgeAssistantTests
         Assert.True(result.Succeeded);
         Assert.False(result.Data!.CanAnswer);
         Assert.True(result.Data.SuggestCreateTicket);
+        // Without AI the assistant still answers from the best-matching verified article.
+        var citation = Assert.Single(result.Data.Citations);
+        Assert.Contains(citation.Title, result.Data.Answer);
+        Assert.DoesNotContain("couldn't find a verified HelpDesk guide", result.Data.Answer);
         providerMock.VerifyNoOtherCalls();
     }
 

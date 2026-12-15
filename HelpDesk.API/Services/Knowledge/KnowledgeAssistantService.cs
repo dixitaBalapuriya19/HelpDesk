@@ -152,7 +152,7 @@ public sealed partial class KnowledgeAssistantService : IKnowledgeAssistantServi
             _logger.LogWarning("KnowledgeAssistant.Ask outcome=AiDisabled reason=AiOptionsDisabled.");
 
             return TicketOperationResult<KnowledgeAssistantResponseDto>.Success(
-                CreateFallbackResponse(DefaultFallbackAnswer));
+                CreateRetrievalOnlyResponse(retrievedArticles));
         }
 
         if (!_aiOptions.TryValidate(out var validationError))
@@ -162,7 +162,7 @@ public sealed partial class KnowledgeAssistantService : IKnowledgeAssistantServi
                 ClassifyConfigurationValidationError(validationError));
 
             return TicketOperationResult<KnowledgeAssistantResponseDto>.Success(
-                CreateFallbackResponse(DefaultFallbackAnswer));
+                CreateRetrievalOnlyResponse(retrievedArticles));
         }
 
         var providerInput = new AiKnowledgeAssistantInput(
@@ -209,7 +209,7 @@ public sealed partial class KnowledgeAssistantService : IKnowledgeAssistantServi
                     rawCitationCount);
 
                 return TicketOperationResult<KnowledgeAssistantResponseDto>.Success(
-                    CreateFallbackResponse(DefaultFallbackAnswer));
+                    CreateRetrievalOnlyResponse(retrievedArticles));
             }
 
             // Enforce grounding: an answer claiming CanAnswer=true must cite at least one retrieved article.
@@ -261,7 +261,7 @@ public sealed partial class KnowledgeAssistantService : IKnowledgeAssistantServi
                 httpStatusCode);
 
             return TicketOperationResult<KnowledgeAssistantResponseDto>.Success(
-                CreateFallbackResponse(DefaultFallbackAnswer));
+                CreateRetrievalOnlyResponse(retrievedArticles));
         }
     }
 
@@ -388,6 +388,31 @@ public sealed partial class KnowledgeAssistantService : IKnowledgeAssistantServi
         return sanitized
             .Skip(sanitized.Count - AskKnowledgeAssistantRequestDto.MaxHistoryTurns)
             .ToList();
+    }
+
+    /// <summary>
+    /// Used when the AI provider is disabled, misconfigured, failing or returns nothing: answers directly
+    /// from the best-matching verified article instead of discarding the retrieval result.
+    /// </summary>
+    private static KnowledgeAssistantResponseDto CreateRetrievalOnlyResponse(IReadOnlyList<KnowledgeArticle> retrievedArticles)
+    {
+        var article = retrievedArticles[0];
+        return new KnowledgeAssistantResponseDto
+        {
+            Answer = $"Here is what the HelpDesk guide says about \"{article.Title}\":\n\n{article.Content}\n\n" +
+                     "If this does not resolve your question, please create a support ticket.",
+            CanAnswer = false,
+            SuggestCreateTicket = true,
+            Citations =
+            [
+                new KnowledgeCitationDto
+                {
+                    ArticleId = article.Id,
+                    Title = article.Title,
+                    Topic = article.Topic
+                }
+            ]
+        };
     }
 
     private static KnowledgeAssistantResponseDto CreateFallbackResponse(string message) => new()

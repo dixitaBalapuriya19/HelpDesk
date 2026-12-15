@@ -178,9 +178,9 @@ public sealed class AiTicketService : IAiTicketService
             })
             .FirstOrDefaultAsync(cancellationToken);
 
-        return recommendation is null
-            ? TicketOperationResult<AiPriorityRecommendationResponseDto>.NotFound("No AI priority recommendation exists for this ticket.")
-            : TicketOperationResult<AiPriorityRecommendationResponseDto>.Success(recommendation);
+        // A visible ticket without a recommendation is not an error: return an empty success
+        // (the controller maps it to 204 No Content) so browsers do not log a 404.
+        return TicketOperationResult<AiPriorityRecommendationResponseDto>.Success(recommendation!);
     }
 
     /// <inheritdoc />
