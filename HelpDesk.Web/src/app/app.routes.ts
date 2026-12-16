@@ -44,7 +44,7 @@ export const routes: Routes = [
       {
         path: 'tickets/new',
         component: CreateTicketComponent,
-        canActivate: [roleGuard(['Requester'])]
+        canActivate: [roleGuard(['Requester', 'Admin'])]
       },
       { path: 'tickets/:id', component: TicketDetailComponent },
       { path: 'notifications', component: NotificationsComponent },

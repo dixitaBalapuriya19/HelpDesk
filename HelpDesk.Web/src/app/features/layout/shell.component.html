@@ -200,6 +200,18 @@
             <span class="nav-label">All Tickets</span>
           </a>
           <a
+            routerLink="/tickets/new"
+            routerLinkActive="active"
+            class="nav-item"
+            [attr.data-tooltip]="sidebarCollapsed() ? 'Create Ticket' : null"
+            (click)="closeMobileMenu()"
+          >
+            <span class="icon icon-sm" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 8v8" /><path d="M8 12h8" /></svg>
+            </span>
+            <span class="nav-label">Create Ticket</span>
+          </a>
+          <a
             routerLink="/approvals"
             routerLinkActive="active"
             class="nav-item"

@@ -322,11 +322,11 @@ public sealed class RateLimitingTests
         var anonRes = await anonClient.PostAsJsonAsync("/api/tickets", new { });
         Assert.Equal(HttpStatusCode.Unauthorized, anonRes.StatusCode);
 
-        // Wrong role (Admin) -> 403
-        var (adminToken, _) = await SeedUserAndMintTokenAsync(factory, "wr-admin@example.com", AppRoles.Admin);
-        var adminClient = factory.CreateClient();
-        adminClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
-        var forbiddenRes = await adminClient.PostAsJsonAsync("/api/tickets", new { });
+        // Wrong role (Assignee; Admins are now allowed to create tickets) -> 403
+        var (assigneeToken, _) = await SeedUserAndMintTokenAsync(factory, "wr-assignee@example.com", AppRoles.Assignee);
+        var assigneeClient = factory.CreateClient();
+        assigneeClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", assigneeToken);
+        var forbiddenRes = await assigneeClient.PostAsJsonAsync("/api/tickets", new { });
         Assert.Equal(HttpStatusCode.Forbidden, forbiddenRes.StatusCode);
 
         // Requester hitting write limit

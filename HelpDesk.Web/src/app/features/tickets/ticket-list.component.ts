@@ -25,7 +25,7 @@ import {
         <h1>Tickets</h1>
         <p class="subtitle">Track, filter, and manage support and reimbursement requests</p>
       </div>
-      @if (authService.isRequester()) {
+      @if (authService.isRequester() || authService.isAdmin()) {
         <a routerLink="/tickets/new" class="btn btn-primary">+ Create Ticket</a>
       }
     </div>

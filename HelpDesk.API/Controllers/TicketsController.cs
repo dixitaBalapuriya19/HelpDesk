@@ -32,11 +32,13 @@ public class TicketsController : ControllerBase
     }
 
     /// <summary>
-    /// Creates a new support ticket for the authenticated Requester.
+    /// Creates a new support ticket. Requesters create tickets for themselves. Admins may create a ticket
+    /// for themselves or, by supplying <c>RequesterUserId</c>, on behalf of an active employee.
+    /// Authorization is enforced by the service against server-side role data.
     /// </summary>
     [HttpPost]
     [EnableRateLimiting(RateLimitingPolicies.AiWrite)]
-    [Authorize(Roles = AppRoles.Requester)]
+    [Authorize(Roles = $"{AppRoles.Requester},{AppRoles.Admin}")]
     [ProducesResponseType(typeof(TicketResponseDto), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -45,12 +47,12 @@ public class TicketsController : ControllerBase
         [FromBody] CreateTicketRequestDto request,
         CancellationToken cancellationToken)
     {
-        if (!TryGetCurrentUserId(out var requesterUserId))
+        if (!TryGetCurrentUserId(out var creatorUserId))
         {
             return Unauthorized(new { message = "Invalid authentication token." });
         }
 
-        var result = await _ticketService.CreateTicketAsync(request, requesterUserId, cancellationToken);
+        var result = await _ticketService.CreateTicketAsync(request, creatorUserId, cancellationToken);
         if (!result.Succeeded)
         {
             return ToErrorResult(result);

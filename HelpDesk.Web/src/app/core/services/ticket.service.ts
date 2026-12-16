@@ -85,10 +85,15 @@ export class TicketService {
     return this.http.get<Ticket>(`${this.baseUrl}/tickets/${id}`);
   }
 
+  /**
+   * Creates a ticket. Set `requesterUserId` (Admin only) to create the ticket on behalf of an employee;
+   * omit it to create the ticket for the signed-in user.
+   */
   createTicket(payload: {
     title: string;
     description: string;
     subCategoryId: string;
+    requesterUserId?: string;
   }): Observable<Ticket> {
     return this.http.post<Ticket>(`${this.baseUrl}/tickets`, payload);
   }

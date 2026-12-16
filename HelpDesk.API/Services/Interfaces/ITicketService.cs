@@ -68,9 +68,13 @@ public sealed class TicketOperationResult<T>
 /// </summary>
 public interface ITicketService
 {
+    /// <summary>
+    /// Creates a ticket for the authenticated creator. Admins may set <see cref="CreateTicketRequestDto.RequesterUserId"/>
+    /// to create on behalf of an active employee; the creator is always recorded in the initial status history.
+    /// </summary>
     Task<TicketOperationResult<TicketResponseDto>> CreateTicketAsync(
         CreateTicketRequestDto request,
-        Guid requesterUserId,
+        Guid creatorUserId,
         CancellationToken cancellationToken = default);
 
     Task<TicketOperationResult<TicketListResponseDto>> GetTicketsAsync(

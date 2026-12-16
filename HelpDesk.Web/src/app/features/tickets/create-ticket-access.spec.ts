@@ -5,7 +5,7 @@ import { ActivatedRouteSnapshot, CanActivateFn, Router, RouterStateSnapshot, Url
 import { routes } from '../../app.routes';
 import { TicketListComponent } from './ticket-list.component';
 
-describe('Create Ticket Access Control — Requester Only (Phase 10.1)', () => {
+describe('Create Ticket Access Control — Requester and Admin (Phase 10.1)', () => {
   let httpMock: HttpTestingController;
 
   beforeEach(async () => {
@@ -67,12 +67,10 @@ describe('Create Ticket Access Control — Requester Only (Phase 10.1)', () => {
     expect(fixture.nativeElement.textContent).toContain('+ Create Ticket');
   });
 
-  it('blocks Admin from /tickets/new and hides + Create Ticket button', () => {
+  it('allows Admin on /tickets/new and shows + Create Ticket button (Admin can create for self or an employee)', () => {
     setUser(['Admin']);
-    const router = TestBed.inject(Router);
     const result = runCreateTicketRouteGuard();
-    expect(result instanceof UrlTree).toBe(true);
-    expect(router.serializeUrl(result as UrlTree)).toBe('/admin');
+    expect(result).toBe(true);
 
     const fixture = TestBed.createComponent(TicketListComponent);
     fixture.detectChanges();
@@ -85,7 +83,7 @@ describe('Create Ticket Access Control — Requester Only (Phase 10.1)', () => {
     });
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).not.toContain('+ Create Ticket');
+    expect(fixture.nativeElement.textContent).toContain('+ Create Ticket');
   });
 
   it('blocks Assignee from /tickets/new and hides + Create Ticket button', () => {

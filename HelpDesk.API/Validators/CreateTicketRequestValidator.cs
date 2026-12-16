@@ -22,5 +22,9 @@ public sealed class CreateTicketRequestValidator : AbstractValidator<CreateTicke
             .NotNull().WithMessage("SubCategoryId is required.")
             .Must(id => !id.HasValue || id.Value != Guid.Empty)
             .WithMessage("SubCategoryId must be a valid non-empty GUID.");
+
+        RuleFor(x => x.RequesterUserId)
+            .Must(id => !id.HasValue || id.Value != Guid.Empty)
+            .WithMessage("RequesterUserId must be a valid non-empty GUID when provided.");
     }
 }

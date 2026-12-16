@@ -7,11 +7,18 @@ namespace HelpDesk.API.Services.Interfaces;
 /// </summary>
 public interface IEmailService
 {
+    /// <summary>
+    /// Sends the ticket-created email to the requester and to active Admins.
+    /// <paramref name="creatorUserId"/> identifies the account that performed the creation (for example an
+    /// Admin creating on behalf of an employee); it is excluded from the Admin broadcast so it does not
+    /// receive a notification for its own action.
+    /// </summary>
     Task SendTicketCreatedEmailAsync(
         Guid ticketId,
         string ticketNumber,
         Guid? requesterUserId,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        Guid? creatorUserId = null);
 
     Task SendTicketAssignedEmailAsync(
         Guid ticketId,

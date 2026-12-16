@@ -85,15 +85,20 @@ public sealed class TicketService : ITicketService
     }
 
     /// <inheritdoc />
+    /// <summary>
+    /// Creates a ticket for the authenticated <paramref name="creatorUserId"/>. When the creator is an Admin and
+    /// <see cref="CreateTicketRequestDto.RequesterUserId"/> names a different active employee, the ticket is
+    /// owned by that employee while the Admin is recorded as the creator in the initial status history.
+    /// </summary>
     public async Task<TicketOperationResult<TicketResponseDto>> CreateTicketAsync(
         CreateTicketRequestDto request,
-        Guid requesterUserId,
+        Guid creatorUserId,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (requesterUserId == Guid.Empty)
+        if (creatorUserId == Guid.Empty)
         {
             return TicketOperationResult<TicketResponseDto>.BadRequest("Authenticated user identifier is invalid.");
         }
@@ -116,19 +121,63 @@ public sealed class TicketService : ITicketService
             return TicketOperationResult<TicketResponseDto>.BadRequest("A valid SubCategoryId is required.");
         }
 
-        var (requesterIsActive, roles, requesterDisplayName) = await GetServerSideUserAccessWithNameAsync(
+        var (creatorIsActive, creatorRoles, creatorDisplayName) = await GetServerSideUserAccessWithNameAsync(
             _dbContext,
-            requesterUserId,
+            creatorUserId,
             cancellationToken);
-        if (!requesterIsActive)
+        if (!creatorIsActive)
         {
             return TicketOperationResult<TicketResponseDto>.Forbidden("Requester account is inactive or does not exist.");
         }
 
-        if (!roles.Contains(AppRoles.Requester, StringComparer.OrdinalIgnoreCase))
+        var creatorIsAdmin = creatorRoles.Contains(AppRoles.Admin, StringComparer.OrdinalIgnoreCase);
+        var isOnBehalfOfEmployee = request.RequesterUserId.HasValue && request.RequesterUserId.Value != creatorUserId;
+
+        Guid requesterId;
+        string requesterDisplayName;
+        if (isOnBehalfOfEmployee)
         {
-            return TicketOperationResult<TicketResponseDto>.Forbidden("Only users with the Requester role can create tickets.");
+            // Only server-side Admin role data can authorise creating a ticket for someone else.
+            if (!creatorIsAdmin)
+            {
+                return TicketOperationResult<TicketResponseDto>.Forbidden(
+                    "Only Admins can create tickets on behalf of another employee.");
+            }
+
+            var employeeId = request.RequesterUserId!.Value;
+            var (employeeIsActive, employeeRoles, employeeName) = await GetServerSideUserAccessWithNameAsync(
+                _dbContext,
+                employeeId,
+                cancellationToken);
+            if (!employeeIsActive)
+            {
+                return TicketOperationResult<TicketResponseDto>.BadRequest(
+                    "The selected employee was not found or is inactive.");
+            }
+
+            if (!employeeRoles.Contains(AppRoles.Requester, StringComparer.OrdinalIgnoreCase))
+            {
+                return TicketOperationResult<TicketResponseDto>.BadRequest(
+                    "The selected user is not an employee who can be a ticket requester.");
+            }
+
+            requesterId = employeeId;
+            requesterDisplayName = employeeName;
         }
+        else
+        {
+            // Self-service: Requesters, and Admins creating a ticket for themselves.
+            if (!creatorRoles.Contains(AppRoles.Requester, StringComparer.OrdinalIgnoreCase) && !creatorIsAdmin)
+            {
+                return TicketOperationResult<TicketResponseDto>.Forbidden("Only users with the Requester role can create tickets.");
+            }
+
+            requesterId = creatorUserId;
+            requesterDisplayName = creatorDisplayName;
+        }
+
+        // The employee receives the in-app notification only when someone else created the ticket for them.
+        IReadOnlyCollection<Guid> notificationCandidateIds = isOnBehalfOfEmployee ? [requesterId] : [];
 
         var subCategory = await _dbContext.SubCategories
             .AsNoTracking()
@@ -159,7 +208,7 @@ public sealed class TicketService : ITicketService
                 TicketNumber = GenerateTicketNumber(utcNow),
                 Title = title,
                 Description = description,
-                RequesterId = requesterUserId,
+                RequesterId = requesterId,
                 SubCategoryId = subCategory.Id,
                 Priority = subCategory.DefaultPriority,
                 Status = TicketStatus.New,
@@ -190,17 +239,17 @@ public sealed class TicketService : ITicketService
                         if (attempt < MaxTicketNumberGenerationAttempts)
                         {
                             _logger.LogWarning(
-                                "Ticket number collision encountered on attempt {Attempt} for user {RequesterId}; retrying with a new ticket number.",
+                                "Ticket number collision encountered on attempt {Attempt} for user {CreatorUserId}; retrying with a new ticket number.",
                                 attempt,
-                                requesterUserId);
+                                creatorUserId);
                             continue;
                         }
 
                         _logger.LogError(
                             ex,
-                            "Exceeded maximum ticket number generation retries ({MaxAttempts}) for user {RequesterId}.",
+                            "Exceeded maximum ticket number generation retries ({MaxAttempts}) for user {CreatorUserId}.",
                             MaxTicketNumberGenerationAttempts,
-                            requesterUserId);
+                            creatorUserId);
                         return TicketOperationResult<TicketResponseDto>.Unexpected(
                             "Unable to generate a unique ticket number. Please retry.");
                     }
@@ -213,7 +262,7 @@ public sealed class TicketService : ITicketService
                         TicketId = ticket.Id,
                         OldStatus = null,
                         NewStatus = TicketStatus.New,
-                        ChangedByUserId = requesterUserId,
+                        ChangedByUserId = creatorUserId,
                         ChangedAtUtc = utcNow,
                         Remarks = null
                     };
@@ -237,9 +286,9 @@ public sealed class TicketService : ITicketService
 
                     stagedNotifications = await _notificationService.StageTicketNotificationsAsync(
                         ticket.Id,
-                        [],
+                        notificationCandidateIds,
                         includeActiveAdmins: true,
-                        excludedActorUserId: requesterUserId,
+                        excludedActorUserId: creatorUserId,
                         title: "New ticket created",
                         message: $"A new ticket {ticket.TicketNumber} has been created and is awaiting assignment.",
                         notificationType: NotificationTypes.TicketCreated,
@@ -252,10 +301,11 @@ public sealed class TicketService : ITicketService
                     await transaction.CommitAsync(cancellationToken);
 
                     _logger.LogInformation(
-                        "Created ticket {TicketId} ({TicketNumber}) for requester {RequesterId}.",
+                        "Created ticket {TicketId} ({TicketNumber}) for requester {RequesterId} by creator {CreatorUserId}.",
                         ticket.Id,
                         ticket.TicketNumber,
-                        requesterUserId);
+                        requesterId,
+                        creatorUserId);
 
                     createdTicketDto = new TicketResponseDto
                     {
@@ -299,8 +349,9 @@ public sealed class TicketService : ITicketService
                     () => _emailService.SendTicketCreatedEmailAsync(
                         createdTicketDto.Id,
                         createdTicketDto.TicketNumber,
-                        requesterUserId,
-                        CancellationToken.None),
+                        createdTicketDto.RequesterId,
+                        CancellationToken.None,
+                        creatorUserId),
                     _logger,
                     EmailTypes.TicketCreated,
                     createdTicketDto.Id);

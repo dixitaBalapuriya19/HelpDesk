@@ -51,7 +51,8 @@ public sealed class EmailService : IEmailService
         Guid ticketId,
         string ticketNumber,
         Guid? requesterUserId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Guid? creatorUserId = null)
     {
         if (!_options.Enabled || ticketId == Guid.Empty)
         {
@@ -68,7 +69,7 @@ public sealed class EmailService : IEmailService
                     cancellationToken)
                 : [];
 
-            var excludedAdminIds = BuildExcludedSet(requesterUserId);
+            var excludedAdminIds = BuildExcludedSet(requesterUserId, creatorUserId);
             var adminRecipients = await ResolveActiveAdminsAsync(excludedAdminIds, cancellationToken);
             var recipients = MergeUniqueRecipients(requesterRecipients, adminRecipients);
             if (recipients.Count == 0)
