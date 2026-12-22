@@ -1,182 +1,312 @@
-# HelpDesk – Enterprise Finance & Payroll Support System
+# Help Desk
 
-A full-stack HelpDesk ticketing, approval, reimbursement, AI assistance, and reporting platform built with **ASP.NET Core 10**, **Entity Framework Core 10 (SQL Server)**, and **Angular 22**.
+A full-stack enterprise support ticketing, approval, reimbursement, AI assistance, and reporting platform built with **ASP.NET Core 10**, **Entity Framework Core 10 (SQL Server)**, and **Angular 22**.
+
+Designed around the **Modern Ledger** (light) and **Dark Editorial** (dark) visual system — *precision in every request, clarity in every resolution*.
+
+---
+
+## Table of Contents
+
+- [Features](#features)
+- [Technology Stack](#technology-stack)
+- [Architecture](#architecture)
+- [Screenshots](#screenshots)
+- [Prerequisites](#prerequisites)
+- [Local Setup](#local-setup)
+- [Configuration & Environment Variables](#configuration--environment-variables)
+- [Database & Migrations](#database--migrations)
+- [Testing](#testing)
+- [Deployment](#deployment)
+- [Security](#security)
+- [Project Status](#project-status)
+- [Future Improvements](#future-improvements)
+- [License & Contribution](#license--contribution)
+
+---
+
+## Features
+
+### Authentication & Access Control
+- JWT Bearer authentication with server-side active-user, security-stamp, and per-session revocation (`RevokedTokens`) checks on every request.
+- Role-based access control for **Requester**, **Assignee**, and **Admin**.
+- Forced password change on first login (`MustChangePassword`) for Admin-provisioned accounts.
+- Account lockout (5 failed attempts / 15 minutes) and endpoint-specific rate limiting.
+- Self-service **Forgot Password** / **Reset Password** flow using single-use, 30-minute ASP.NET Core Identity tokens sent via HTML email.
+- Consistent authentication pages (`/login`, `/account/forgot-password`, `/account/reset-password`, `/account/password`).
+
+### Requester Workflow
+- Role-specific dashboard with server-side ticket metrics and status donut chart.
+- **My Tickets** with compact search, status, and priority filtering, pagination, and ticket creation.
+- Ticket creation with category/subcategory selection and document attachments.
+- Ticket details with comments, attachments, chronological status/priority/assignment history, and owner-only reopening (`Resolved → Reopened → InProgress`).
+- **AI Knowledge Assistant** (`/assistant`) grounded in curated Help Desk documentation with safe fallback for unsupported personal-record/policy questions.
+- In-app notifications and profile/theme controls.
+
+### Assignee Workflow
+- Role-specific dashboard with workload analytics, status/priority charts, and prioritized work queue.
+- **Assigned Tickets** with compact horizontal search, status, and priority filtering.
+- Ticket detail triage: status transitions, priority updates, comments, attachments, approval requests, AI priority recommendations, and on-demand ticket summaries.
+- Presence/availability control integrated into the global profile dropdown.
+
+### Admin Workflow
+- Executive dashboard with reporting date-range filters, ticket trends, category/status/priority analytics, and pending approvals.
+- **All Tickets** with structured two-row search, status, priority, requester, assignee, and created-date filters.
+- **User Management**: create accounts, assign roles, activate/deactivate users.
+- **Categories & Subcategories** management with unique name constraints.
+- **Ticket Assignments**: manual, automatic, AI smart assignment recommendations (advisory), reassignment, and unassignment (including Resolved tickets).
+- **Assignee Availability** overview and management.
+- **Reimbursement Approvals** & **Reimbursements** tracking with configurable approval threshold (`SystemSettings`).
+- **Audit Log** (`/admin/audit`) with UTC date filtering for account, role, category, settings, and password-reset events.
+- **Email Logs** and background outbox monitoring.
+
+### Background Processing
+- **Email Outbox** (`EmailOutboxHostedService`): SQL Server application-lock claiming, lease expiry, exponential backoff retries, and sanitized error logging.
+- **AI Priority Work Outbox** (`AiPriorityRecommendationHostedService`): durable background priority recommendation generation.
+- **Ticket Reminders** (`TicketReminderHostedService`): notifies assignees of stale actionable tickets and Admins of long-pending approvals.
+
+### UI & UX
+- Dual themes: **Modern Ledger** (warm ivory, editorial serif headings, terracotta accent) and **Dark Editorial** (charcoal surfaces, copper accent).
+- Stationary full-height sidebar with collapsible icon rail and mobile drawer overlay.
+- Independent main-content scrolling, viewport-safe header tooltips/dropdowns, and accessible ARIA labeling.
+- Responsive compact CSS Grid filter bars across all 10 filtering views.
+
+---
+
+## Technology Stack
+
+| Layer | Technology |
+|---|---|
+| **Backend API** | ASP.NET Core 10 (`net10.0`), C# |
+| **ORM & Database** | Entity Framework Core 10.0.16, SQL Server |
+| **Auth & Security** | ASP.NET Core Identity, JWT Bearer (`10.0.16`), Rate Limiting, Security Headers |
+| **Validation** | FluentValidation (`12.2.0`) |
+| **Email** | MailKit (`5.0.0`), SMTP outbox + HTML password-reset mailer |
+| **API Docs (Dev only)** | Swashbuckle / OpenAPI (`11.0.1`) |
+| **Frontend SPA** | Angular `22.3.0` (standalone components, signals, lazy-loaded routes), TypeScript `~6.0.2` |
+| **AI Integration** | OpenAI-compatible HTTP provider (configured for Gemini) with PII redaction (`AiRedactionHelper`) |
+| **Testing** | xUnit, Moq, EF Core InMemory & SQL Server tests, Vitest (`5.0.0`), Playwright (`1.66.1`), k6 (local load script) |
+| **Deployment** | Vercel (Angular frontend), RunASP / MonsterASP (ASP.NET Core API), DatabaseASP (SQL Server) |
+
+---
 
 ## Architecture
 
-- **`HelpDesk.API/`** – ASP.NET Core Web API (.NET 10)
-  - ASP.NET Core Identity + JWT Bearer authentication (`OnTokenValidated` security stamp & active-user checks)
-  - Fixed-window rate limiting on `POST /api/auth/login` + HTTP security response headers middleware
-  - FluentValidation (`HelpDesk.API/Validators/`) + global `FluentValidationActionFilter`
-  - Strict ticket status workflow (`New`, `InProgress`, `Blocked`, `WaitingForApproval`, `Resolved`, `Reopened`) with HTTP `409 Conflict` on disallowed transitions and owner-only Requester reopening (`Resolved -> Reopened -> InProgress`)
-  - Finance & Payroll catalog seeding (`CatalogSeeder`) with approved default priorities (`Critical`, `High`, `Medium`, `Low`) that preserves Admin customizations
-  - Expense reimbursement workflow with configurable `SystemSettings` approval threshold (default ₹10,000)
-  - Comment-associated & ticket attachments with disk/DB atomicity
-  - In-app notifications + post-commit SMTP email dispatch (`MailKitSmtpEmailSender`) + sanitized `EmailLogs`
-  - AI priority recommendation & on-demand ticket summarization (`OpenAiCompatibleAiProvider` + `AiRedactionHelper`)
-  - SQL-aggregated Admin reporting endpoints (`/api/admin/reports/*`)
-- **`HelpDesk.Tests/`** – xUnit + Moq + EF Core InMemory test suite
-- **`HelpDesk.Web/`** – Angular 22 standalone SPA (JWT interceptor, role guards, ticket workspace, AI panel, approvals, notifications, Admin reporting)
+```mermaid
+flowchart LR
+  User["Browser (Requester / Assignee / Admin)"]
+  Vercel["HelpDesk.Web (Angular 22 / Vercel)"]
+  API["HelpDesk.API (.NET 10 / RunASP)"]
+  DB["SQL Server (HelpDeskDb)"]
+  Workers["Background Hosted Services\n(Email Outbox, AI Work Outbox, Reminders)"]
+  SMTP["SMTP Provider"]
+  AI["OpenAI-Compatible AI Provider\n(Gemini)"]
 
-## Local Development
+  User --> Vercel
+  Vercel -->|"/api/* proxy/rewrite"| API
+  API --> DB
+  API --> Workers
+  Workers --> DB
+  Workers --> SMTP
+  Workers --> AI
+  API --> SMTP
+  API --> AI
+```
 
-### Prerequisites
+### Repository Layout
 
-- .NET 10 SDK
-- SQL Server (LocalDB / Express / Developer)
-- Node.js 24+ & npm
+```text
+HelpDesk_1/
+├── HelpDesk.API/          # ASP.NET Core 10 Web API, EF Core models, migrations, services, workers
+├── HelpDesk.Web/          # Angular 22 standalone SPA, Modern Ledger & Dark Editorial styles, Playwright E2E
+├── HelpDesk.Tests/        # xUnit unit, security, authorization matrix, and SQL integration tests
+├── deployment/            # Production config template, Web Deploy script, idempotent SQL migration scripts
+├── k6/                    # Local-only k6 performance test script
+├── docs/                  # Project documentation and improvement report
+├── .github/               # CI workflow and Dependabot configuration
+├── HelpDesk.slnx          # .NET solution file
+├── LOCAL_AI_SETUP.md      # Guide for configuring local AI provider secrets
+├── LOCAL_SMTP_SETUP.md    # Guide for configuring local SMTP secrets
+└── SECURITY.md            # Security reporting policy
+```
 
-### Backend Setup
+---
 
-Configure required secrets via .NET User Secrets inside `HelpDesk.API/`:
+## Screenshots
+
+No committed screenshot assets are currently included in this repository. Recommended captures to add under `docs/screenshots/` later:
+- Login & Password Reset (Modern Ledger & Dark Editorial)
+- Requester Dashboard & My Tickets
+- Assignee Dashboard & Assigned Tickets
+- Admin Dashboard, All Tickets, Audit Log & Reimbursements
+- Ticket Details & AI Knowledge Assistant
+- Mobile responsive drawer (`390×844`)
+
+---
+
+## Prerequisites
+
+- **.NET 10 SDK**
+- **Node.js 24+** & **npm**
+- **SQL Server** (LocalDB, Express, or Developer Edition)
+- **Git**
+- Optional: **k6** (for local load testing), **Playwright Chromium** (installed via `npx playwright install chromium`)
+
+---
+
+## Local Setup
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/dixitaBalapuriya19/HelpDesk.git
+cd HelpDesk
+```
+
+### 2. Backend setup (`HelpDesk.API`)
+
+Configure required local secrets with .NET User Secrets inside `HelpDesk.API/`:
 
 ```bash
 cd HelpDesk.API
+dotnet restore
 dotnet user-secrets set "Jwt:Key" "<base64-or-32plus-char-secret>"
 dotnet user-secrets set "BootstrapAdmin:Email" "admin@helpdesk.local"
-dotnet user-secrets set "BootstrapAdmin:Password" "<ADMIN_PASSWORD>"
-dotnet ef database update
-dotnet run
+dotnet user-secrets set "BootstrapAdmin:Password" "<STRONG_ADMIN_PASSWORD>"
+dotnet user-secrets set "BootstrapAdmin:FirstName" "System"
+dotnet user-secrets set "BootstrapAdmin:LastName" "Admin"
+dotnet user-secrets set "PublicApp:BaseUrl" "http://localhost:4200"
 ```
 
-> Never reuse example or placeholder credentials in any real or public deployment.
+Restore the pinned `dotnet-ef` tool, apply migrations, and start the API:
 
-See [LOCAL_AI_SETUP.md](LOCAL_AI_SETUP.md) and [LOCAL_SMTP_SETUP.md](LOCAL_SMTP_SETUP.md) for configuring live AI and SMTP credentials.
+```bash
+cd ..
+dotnet tool restore
+dotnet ef database update --project HelpDesk.API --startup-project HelpDesk.API --context HelpDeskDbContext
+dotnet run --project HelpDesk.API
+```
 
-### Frontend Setup
+The API listens on `http://localhost:5129` (`GET /health` returns `Healthy`).
+
+For optional SMTP and AI setup, see [LOCAL_SMTP_SETUP.md](LOCAL_SMTP_SETUP.md) and [LOCAL_AI_SETUP.md](LOCAL_AI_SETUP.md).
+
+### 3. Frontend setup (`HelpDesk.Web`)
 
 ```bash
 cd HelpDesk.Web
-npm install
+npm ci
 npm start
 ```
 
-### Database and Migrations
+Open `http://localhost:4200`. API calls to `/api/*` are proxied to `http://localhost:5129` via `HelpDesk.Web/proxy.conf.json`.
 
-- Connection string: `ConnectionStrings:DefaultConnection`. The committed default in `HelpDesk.API/appsettings.json` targets `Server=localhost;Database=HelpDeskDb` with Windows integrated authentication. Override it with user secrets or the environment variable `ConnectionStrings__DefaultConnection`; never commit a real connection string with credentials.
-- Apply migrations with `dotnet ef database update --project HelpDesk.API` (the `dotnet-ef` version is pinned in `dotnet-tools.json`; run `dotnet tool restore` first).
-- Check that the model matches the migrations with `dotnet ef migrations has-pending-model-changes --project HelpDesk.API`.
-- Migrations are not applied automatically to hosted databases. Review the SQL first (for example `deployment/SecurityHardening_Migration.sql`) and take a verified backup before applying anything to a shared database.
+---
 
-### Configuration Reference
+## Configuration & Environment Variables
 
-Set values with user secrets (`dotnet user-secrets set "<Key>" "<Value>"` inside `HelpDesk.API/`) or the environment (use `__` for nested keys, for example `Jwt__Key`). Key names only; never commit values.
+Set secrets via `.NET User Secrets` locally or environment variables in hosting (use `__` for nested keys, e.g. `Jwt__Key`). Never commit real values.
 
-| Area | Keys |
-|---|---|
-| Database | `ConnectionStrings:DefaultConnection` |
-| JWT | `Jwt:Key` (required, 32+ characters), `Jwt:Issuer`, `Jwt:Audience`, `Jwt:AccessTokenMinutes` |
-| Bootstrap admin | `BootstrapAdmin:Email`, `BootstrapAdmin:Password`, `BootstrapAdmin:FirstName`, `BootstrapAdmin:LastName` |
-| Email (SMTP) | `Email:Enabled`, `Email:Host`, `Email:Port`, `Email:SecureSocketOptions`, `Email:FromAddress`, `Email:FromName`, `Email:Username`, `Email:Password`, `Email:TimeoutMs`, `Email:MaxRetries`, `Email:RetryDelayMs` |
-| AI (optional) | `Ai:Enabled`, `Ai:Provider`, `Ai:BaseUrl`, `Ai:Model`, `Ai:ApiKey`, `Ai:TimeoutMs`, `Ai:MaxRetries` |
-| Public links | `PublicApp:BaseUrl` (base for password-reset links; required when `Email:Enabled` is true; `https://` required, `http://` only for `localhost`, `127.0.0.1` or `[::1]`; checked at startup, and may be empty when email is disabled) |
-| Attachments | `AttachmentStorage:RootPath` (default `App_Data/Attachments`), `Attachments:*` quota keys |
-| CORS | `Cors:AllowedOrigins` (exact origins; wildcards are ignored) |
-| Reverse proxy | `ReverseProxy:Enabled`, `ReverseProxy:KnownProxies`, `ReverseProxy:KnownNetworks`, `ReverseProxy:EnableHsts` |
-| Reminders | `TicketReminders:Enabled`, `TicketReminders:CheckIntervalMinutes`, `TicketReminders:AssigneeInactivityHours`, `TicketReminders:ApprovalPendingHours`, `TicketReminders:BatchSize` |
-| Rate limits | `RateLimiting:*PermitLimit`, `AuthRateLimiting:LoginPermitLimit` |
+| Section | Key Names | Required? | Notes |
+|---|---|---|---|
+| **Database** | `ConnectionStrings:DefaultConnection` | Yes | Local default targets `Server=localhost;Database=HelpDeskDb` (Windows auth) |
+| **JWT** | `Jwt:Key`, `Jwt:Issuer`, `Jwt:Audience`, `Jwt:AccessTokenMinutes` | `Jwt:Key` required | Minimum 32-byte key; keep stable across deploys |
+| **Bootstrap Admin** | `BootstrapAdmin:Email`, `BootstrapAdmin:Password`, `BootstrapAdmin:FirstName`, `BootstrapAdmin:LastName` | Initial setup only | All four must be set together; skips safely if Admin already exists |
+| **Public App URL** | `PublicApp:BaseUrl` | Required when `Email:Enabled=true` | HTTPS required except for `localhost` / `127.0.0.1` / `[::1]` |
+| **CORS** | `Cors:AllowedOrigins` | Production | Exact origins only (no wildcards) |
+| **Email (SMTP)** | `Email:Enabled`, `Email:Host`, `Email:Port`, `Email:SecureSocketOptions`, `Email:FromAddress`, `Email:FromName`, `Email:Username`, `Email:Password`, `Email:TimeoutMs`, `Email:MaxRetries`, `Email:RetryDelayMs` | Optional | Disabled by default (`false`) |
+| **AI Provider** | `Ai:Enabled`, `Ai:Provider`, `Ai:BaseUrl`, `Ai:Model`, `Ai:ApiKey`, `Ai:TimeoutMs`, `Ai:MaxRetries` | Optional | Disabled by default (`false`) |
+| **Reminders** | `TicketReminders:Enabled`, `TicketReminders:CheckIntervalMinutes`, `TicketReminders:AssigneeInactivityHours`, `TicketReminders:ApprovalPendingHours`, `TicketReminders:BatchSize` | Optional | Safe numeric defaults in `appsettings.json` |
+| **Attachments** | `AttachmentStorage:RootPath`, `AttachmentStorage:MaxFileSizeBytes`, `AttachmentStorage:AllowedExtensions` | Optional | Defaults to `App_Data/Attachments` |
+| **Rate Limiting** | `AuthRateLimiting:LoginPermitLimit`, `RateLimiting:*PermitLimit` | Optional | Per-client / per-user limits |
+| **Reverse Proxy** | `ReverseProxy:Enabled`, `ReverseProxy:KnownProxies`, `ReverseProxy:KnownNetworks`, `ReverseProxy:EnableHsts` | Optional | Enable only with exact proxy IPs/ranges |
 
-Live AI and SMTP setup: [LOCAL_AI_SETUP.md](LOCAL_AI_SETUP.md) and [LOCAL_SMTP_SETUP.md](LOCAL_SMTP_SETUP.md).
+---
 
-### Authentication and Authorization
+## Database & Migrations
 
-- Login issues a short-lived JWT (`POST /api/auth/login`). Tokens are validated for issuer, audience, signing key, HMAC-SHA256 algorithm, lifetime (1-minute clock skew) and a required expiry.
-- Every request re-checks the user on the server: the account must be active, and the token's security stamp must match the database. Changing a password or deactivating an account invalidates existing tokens.
-- Logout revokes only the current session (`RevokedTokens`, keyed by token id).
-- Accounts lock out for 15 minutes after 5 failed sign-ins; login is rate-limited per client.
-- Roles: `Requester`, `Assignee`, `Admin`. Controllers declare role or policy requirements (`AdminOnly`). Ticket-scoped resources (comments, attachments, approvals, reimbursements) also apply visibility rules in the service layer, so a Requester who is not the owner receives `404`, not the ticket.
-- The Angular route guards are a usability layer only. The backend enforces every boundary; the HTTP authorization matrix in `HelpDesk.Tests/AuthorizationMatrixHttpTests.cs` checks it.
+EF Core migrations live in `HelpDesk.API/Migrations/` (8 migrations ending with `20261218112931_AddReminderTrackingAndIndex`).
 
-### Background Workers
+- **Fresh developer database**: Run `dotnet ef database update --project HelpDesk.API --startup-project HelpDesk.API --context HelpDeskDbContext`.
+- **Check model drift**: `dotnet ef migrations has-pending-model-changes --project HelpDesk.API`.
+- **Production databases**: Migrations are **not** auto-applied on startup. Always take a verified backup first, inspect the idempotent SQL scripts in `deployment/` (such as `deployment/HelpDesk_Production_Migrations_20261222.sql`), and apply only unapplied migrations.
 
-All workers run as hosted services in the API process:
+---
 
-- **Ticket reminders** (`TicketReminderHostedService` → `TicketReminderProcessor`): notifies assignees of stale actionable tickets and Admins of long-pending approvals. Uses `LastAssigneeReminderAtUtc` / `LastReminderAtUtc` so each item is reminded at most once per interval.
-- **Email outbox** (`EmailOutboxHostedService` → `EmailOutboxProcessor`): sends queued email. Claims rows under an SQL Server application lock, leases them with `LockedUntilUtc`, retries with exponential backoff up to `Email:MaxRetries`, and records sanitized error text only.
-- **AI priority outbox** (`AiPriorityRecommendationHostedService` → `AiPriorityWorkProcessor`): same claim, lease, retry and backoff pattern for AI priority recommendations.
-
-The outbox claim step is serialized across instances by an SQL Server application lock. Before running several API instances against one database, review the reminder processor's claim logic and the load it adds; this has not been load-tested.
-
-Prompts and persisted payloads contain no passwords, tokens, API keys or SMTP credentials; the audit and logging code paths are covered by tests.
-
-### Email
-
-- Sending is disabled unless `Email:Enabled` is `true`. Messages are written to the `EmailOutboxItems` table and delivered by the email outbox worker.
-- Delivery is logged in `EmailLogs` with sanitized error text.
-- Password-reset emails link to `PublicApp:BaseUrl`. Reset tokens are never written to logs or audit records.
-
-### Running Tests
+## Testing
 
 ```bash
-# Backend: full xUnit suite (SQL tests use temporary databases; see HELPDESK_TEST_SQL_SERVER below)
-dotnet test HelpDesk.slnx -c Release
+# Full solution Release build (use -m:1 if running in a restricted multi-node environment)
+dotnet build HelpDesk.slnx -c Release
 
-# Backend authorization and reminder/approval integration tests only
-dotnet test HelpDesk.Tests/HelpDesk.Tests.csproj -c Release --filter "FullyQualifiedName~AuthorizationMatrixHttpTests|FullyQualifiedName~TicketReminder|FullyQualifiedName~Approval"
+# Backend Release test suite (unit, security, authorization matrix & SQL integration tests)
+dotnet test HelpDesk.Tests/HelpDesk.Tests.csproj -c Release
 
-# Frontend: Angular unit tests and production build (the build enforces bundle budgets)
+# Frontend unit tests (Vitest)
 cd HelpDesk.Web
-npm ci
-npx ng test --watch=false
+npm test -- --watch=false
+
+# Frontend production build
 npm run build
 
-# Dependency audits
-dotnet list HelpDesk.slnx package --vulnerable --include-transitive
-npm audit --omit=dev --audit-level=high
+# Playwright E2E smoke tests (anonymous; no credentials needed)
+npx playwright test e2e/unauthenticated.spec.ts
+
+# Playwright role-based E2E tests (see HelpDesk.Web/e2e/README.md for env vars)
+npx playwright test e2e/roles.spec.ts
 ```
 
-The SQL integration tests use `HELPDESK_TEST_SQL_SERVER` when set (CI sets it from a secret). Without it they use `Server=localhost;Trusted_Connection=True`.
+Local load testing with k6 (`k6/helpdesk-local.js`) is localhost-only and requires `K6_REQUESTER_*` / `K6_ADMIN_*` environment variables for authenticated scenarios.
 
-### End-to-End Tests (Playwright)
+---
 
-```bash
-cd HelpDesk.Web
-npm ci
-npx playwright install chromium
-npm run e2e
-```
+## Deployment
 
-- Starts the Angular dev server on `http://localhost:4200` (or reuses one already running). The API must be running on the port `proxy.conf.json` targets (5129 by default).
-- Anonymous tests need no accounts.
-- Role tests need dedicated test accounts that you create in the **local** database. Set them through environment variables; they are skipped when unset: `E2E_REQUESTER_EMAIL`, `E2E_REQUESTER_PASSWORD`, `E2E_OTHER_TICKET_ID` (a ticket owned by another requester), `E2E_ASSIGNEE_EMAIL`, `E2E_ASSIGNEE_PASSWORD`, `E2E_ADMIN_EMAIL`, `E2E_ADMIN_PASSWORD`. Optional: `E2E_BASE_URL`.
-- The suite does not create, edit or delete users. Do not point it at a hosted environment.
+- **Frontend (Vercel)**: Root directory `HelpDesk.Web`. Configured via `HelpDesk.Web/vercel.json`, which rewrites `/api/:path*` to the hosted API, falls back SPA routes to `/index.html`, and applies strict security headers (`CSP`, `HSTS`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`).
+- **Backend (RunASP / MonsterASP)**: ASP.NET Core 10 Web API deployed via `deployment/deploy-api.ps1` (Web Deploy) or ZIP upload. `appsettings*.json` files are excluded from packages so server-side environment variables are never overwritten.
+- **Database (DatabaseASP SQL Server)**: Schema managed manually via reviewed idempotent SQL scripts.
+- **Note**: Free-tier hosting availability, sleep/idle timeouts, and resource limits are controlled by the hosting providers and may change over time.
 
-### Performance Tests (k6, local only)
+See `deployment/appsettings.Production.example.json` for a secret-free production configuration template.
 
-Install k6 once (`winget install GrafanaLabs.k6`), start the API locally, then from the repository root:
+---
 
-```bash
-k6 run -e BASE_URL=http://localhost:5129 -e DURATION=30s -e VUS=10 k6/helpdesk-local.js
-```
+## Security
 
-- The script refuses any non-localhost `BASE_URL`.
-- Anonymous scenarios (health, 401 gate) always run.
-- Authenticated scenarios (ticket list and detail, filters, notifications, admin analytics) run only with `K6_REQUESTER_EMAIL` / `K6_REQUESTER_PASSWORD` and `K6_ADMIN_EMAIL` / `K6_ADMIN_PASSWORD`.
-- Rate limits apply to a single client IP. For a load run on your own machine, you can raise them for that API process only, using environment variables such as `RateLimiting__GlobalPermitLimit`, `RateLimiting__ReportsPermitLimit` and `AuthRateLimiting__LoginPermitLimit`. Restore the defaults afterwards and never apply these settings to a shared or hosted environment.
+- Backend enforces all authorization (`AdminOnly` policy, role checks, and service-layer visibility filters returning `404` for inaccessible tickets). Angular route guards are a UX layer only.
+- JWTs are validated for issuer, audience, key, algorithm, expiry, active user status, security stamp, and session revocation (`RevokedTokens`).
+- Passwords use ASP.NET Core Identity hashing with forced first-login change for Admin-created accounts, 5-attempt / 15-minute lockout, and rate limiting.
+- Reset tokens are single-use (30 minutes) and never logged or stored in `EmailOutboxItems`.
+- AI prompts are sanitized via `AiRedactionHelper` before reaching external providers.
+- Swagger is enabled only in Development.
+- CI runs dependency vulnerability audits and secret scanning (`.gitleaks.toml`).
+- See [SECURITY.md](SECURITY.md) for vulnerability reporting guidance.
 
-### Security Considerations
+---
 
-- Secrets belong in user secrets, environment variables or the CI secret store. The CI SQL Server SA password is the repository secret `CI_SQL_SA_PASSWORD`; it is never written in workflow files.
-- Swagger is enabled only in the Development environment.
-- Responses carry a Content-Security-Policy and standard security headers. Unhandled exceptions return a generic error; details go to the server log only.
-- Dependabot opens weekly dependency updates for NuGet, npm and GitHub Actions. CI runs `dotnet list package --vulnerable`, `npm audit` and gitleaks.
-- See [SECURITY.md](SECURITY.md) for the reporting process.
+## Project Status
 
-### Deployment Prerequisites and Warnings
+Last verified locally on branch `redesign/modern-ledger-dark-editorial` (commit `469d12d`):
+- **Backend Release build**: `0` warnings, `0` errors
+- **Backend Release tests**: `328` passed, `0` failed, `0` skipped
+- **Angular unit tests**: `26` test files, `137` passed, `0` failed, `0` skipped
+- **Angular production build**: succeeded (`0` errors)
+- **Playwright anonymous E2E smoke tests**: `8` passed, `0` failed
 
-- Set every secret above in the target environment. Options are validated at startup (`ValidateOnStart`), so a missing or invalid required value stops the API from starting.
-- Run `dotnet ef migrations list` and review pending migrations before deploying. Apply SQL scripts in `deployment/` manually after review, with a verified backup.
-- Confirm `Cors:AllowedOrigins` lists only the deployed front-end origin.
-- When `Email:Enabled` is `true`, `PublicApp:BaseUrl` must be set to the web app's `https://` origin. Plain `http://` is accepted only for localhost development. If it is missing or fails this rule, the API stops at startup. When email is disabled, the value may be empty.
-- `AllowedHosts` must list the API hostname (the production example uses `helpdeskapp.runasp.net`). Do not leave it as `*` in production.
+*(Last verified snapshot; re-run tests after any changes.)*
 
-#### Reverse proxy and client IP addresses
+---
 
-The API is reached through a hosting proxy in production, so the client address the API sees is normally the proxy's address. Audit entries record that address in `IpAddress`.
+## Future Improvements
 
-- `ReverseProxy:Enabled` is `false` in the production example. While it is `false`, the API ignores `X-Forwarded-For` and `X-Forwarded-Proto` entirely, so audit IP addresses will be the proxy's address.
-- To record the original client address, set `ReverseProxy:Enabled` to `true` and list the proxy's real address in `ReverseProxy:KnownProxies`, or its address range in `ReverseProxy:KnownNetworks`. Get these values from the hosting provider's documentation or control panel. Do not guess them.
-- Only addresses listed there are trusted to set forwarded headers. A header from any other client is ignored, so a caller cannot choose the IP address that appears in the audit log.
-- An incorrect list gives the wrong result in one of two ways. A missing proxy address leaves the proxy's address in the audit log. An overly broad network range lets clients spoof their address.
-- Invalid addresses or networks stop the API at startup.
-- The reminder and outbox workers start with the API; confirm they are healthy after deployment (`GET /api/health`).
+- Self-hosted `.woff2` files for `Fraunces`, `Inter`, and `JetBrains Mono` under `HelpDesk.Web/public/fonts/` so exact typography loads under Vercel's `font-src 'self'` CSP.
+- Committed UI screenshots in `docs/screenshots/` for both Modern Ledger and Dark Editorial themes.
+- Automated multi-viewport visual regression tests in CI.
+
+---
+
+## License & Contribution
+
+No open-source license file is currently specified for this repository.
+
+To contribute, create a feature branch from `main`, keep changes focused with corresponding unit/integration tests, verify both backend and frontend builds pass without introducing secrets, and open a pull request.

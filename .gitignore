@@ -12,6 +12,11 @@
 *.userosscache
 *.sln.docstates
 
+# Node / Angular build & cache outputs
+**/node_modules/
+**/dist/
+**/.angular/
+
 # Runtime data & attachments
 HelpDesk.API/App_Data/
 
@@ -24,17 +29,19 @@ appsettings.*.local.json
 Properties/PublishProfiles/
 *.pubxml
 *.pubxml.user
+*.publishSettings
 secrets.json
 *.pfx
 *.pem
 *.key
 
-# Test results, coverage, logs & temporary files
+# Test results, coverage, logs, local reports & temporary files
 TestResults/
 **/test-results/
 **/playwright-report/
 **/blob-report/
 **/.auth/
+artifacts/
 coverage/
 *.trx
 *.coverage
@@ -43,14 +50,10 @@ coverage/
 *.tmp
 *.temp
 
+# Local database backups & deployment packages
+*.bak
+*.zip
+
 # OS / system files
 .DS_Store
 Thumbs.db
-
-# Deployment packages
-*.zip
-
-# Publish profiles (contain deploy credentials)
-*.publishSettings
-*.pubxml
-*.pubxml.user
