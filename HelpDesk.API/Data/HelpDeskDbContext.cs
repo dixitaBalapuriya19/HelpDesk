@@ -34,6 +34,8 @@ public class HelpDeskDbContext : IdentityDbContext<ApplicationUser, IdentityRole
     public DbSet<EmailOutboxItem> EmailOutboxItems => Set<EmailOutboxItem>();
     public DbSet<AiPriorityWorkItem> AiPriorityWorkItems => Set<AiPriorityWorkItem>();
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
+    public DbSet<RevokedToken> RevokedTokens => Set<RevokedToken>();
+    public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -59,6 +61,34 @@ public class HelpDeskDbContext : IdentityDbContext<ApplicationUser, IdentityRole
         ConfigureEmailOutboxItem(builder);
         ConfigureAiPriorityWorkItem(builder);
         ConfigureSystemSetting(builder);
+        ConfigureRevokedToken(builder);
+        ConfigureAuditEntry(builder);
+    }
+
+    private static void ConfigureRevokedToken(ModelBuilder builder)
+    {
+        builder.Entity<RevokedToken>(entity =>
+        {
+            entity.HasKey(t => t.TokenId);
+            entity.HasIndex(t => t.ExpiresAtUtc);
+        });
+    }
+
+    private static void ConfigureAuditEntry(ModelBuilder builder)
+    {
+        builder.Entity<AuditEntry>(entity =>
+        {
+            entity.HasKey(a => a.Id);
+            entity.Property(a => a.ActorEmail).IsRequired().HasMaxLength(256);
+            entity.Property(a => a.Area).IsRequired().HasMaxLength(50);
+            entity.Property(a => a.Action).IsRequired().HasMaxLength(50);
+            entity.Property(a => a.TargetId).IsRequired().HasMaxLength(100);
+            entity.Property(a => a.TargetLabel).HasMaxLength(256);
+            entity.Property(a => a.Summary).IsRequired().HasMaxLength(1000);
+            entity.Property(a => a.IpAddress).HasMaxLength(64);
+            entity.HasIndex(a => a.OccurredAtUtc);
+            entity.HasIndex(a => new { a.Area, a.OccurredAtUtc });
+        });
     }
 
     private static void ConfigureApplicationUser(ModelBuilder builder)
@@ -170,6 +200,9 @@ public class HelpDeskDbContext : IdentityDbContext<ApplicationUser, IdentityRole
                 .IsUnique();
 
             entity.HasIndex(t => new { t.AssignedToId, t.Status });
+
+            // Supports the inactivity reminder worker, which filters open tickets by last update time.
+            entity.HasIndex(t => new { t.Status, t.UpdatedAtUtc });
 
             entity.HasIndex(t => new { t.RequesterId, t.CreatedAtUtc, t.Id });
 

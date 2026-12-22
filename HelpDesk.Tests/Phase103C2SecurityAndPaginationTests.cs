@@ -137,7 +137,7 @@ public sealed class Phase103C2SecurityAndPaginationTests
     }
 
     [Fact]
-    public async Task AuthService_LogoutAsync_RotatesSecurityStamp_AndRejectsDeactivatedOrLoggedOutUser()
+    public async Task AuthService_LogoutAsync_RevokesOnlyTheCurrentSession_AndKeepsSecurityStamp()
     {
         var dbName = $"HelpDeskAuthLogout_{Guid.NewGuid():N}";
         var services = new ServiceCollection();
@@ -178,12 +178,24 @@ public sealed class Phase103C2SecurityAndPaginationTests
             new Microsoft.AspNetCore.Authentication.AuthenticationSchemeProvider(Options.Create(new Microsoft.AspNetCore.Authentication.AuthenticationOptions())),
             new DefaultUserConfirmation<ApplicationUser>());
 
-        var authService = new AuthService(userManager, signInMock.Object, tokenService, NullLogger<AuthService>.Instance);
-        var loggedOut = await authService.LogoutAsync(user.Id);
+        var authService = new AuthService(
+            userManager,
+            signInMock.Object,
+            tokenService,
+            db,
+            new Mock<IPasswordResetMailer>().Object,
+            NullLogger<AuthService>.Instance);
+
+        var jwt = new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler().ReadJwtToken(token);
+        var tokenId = Guid.Parse(jwt.Id);
+
+        var loggedOut = await authService.LogoutAsync(user.Id, tokenId, jwt.ValidTo);
         Assert.True(loggedOut);
 
+        // Only this session is revoked. The stamp is unchanged, so other sessions of the user stay valid.
         var reloaded = await db.Users.AsNoTracking().FirstAsync(u => u.Id == user.Id);
-        Assert.NotEqual(originalStamp, reloaded.SecurityStamp);
+        Assert.Equal(originalStamp, reloaded.SecurityStamp);
+        Assert.True(await db.RevokedTokens.AnyAsync(t => t.TokenId == tokenId));
     }
 
     [Fact]
@@ -419,6 +431,7 @@ public sealed class Phase103C2SecurityAndPaginationTests
             userManager,
             new NotificationService(db, NullLogger<NotificationService>.Instance),
             emailMock.Object,
+            new AuditService(db, new Microsoft.AspNetCore.Http.HttpContextAccessor()),
             NullLogger<UserManagementService>.Instance);
 
         // Pagination + Role filter

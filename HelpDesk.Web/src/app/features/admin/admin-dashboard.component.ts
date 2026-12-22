@@ -9,13 +9,18 @@ import {
   ApprovalSummaryReport,
   AssignmentWorkloadReport,
   CategoryTicketReport,
+  ReimbursementSummaryReport,
   ResolutionReport,
   TicketPriority,
   TicketStatus,
+  TicketTrendReport,
+  getReimbursementRequestStatusLabel,
   getTicketPriorityCssClass,
   getTicketPriorityLabel,
   getTicketStatusLabel
 } from '../../core/models/helpdesk.models';
+import { ReportDateRange } from '../../core/services/admin.service';
+import { validateDateRange } from '../../core/utils/workflow';
 
 interface DonutSegment {
   label: string;
@@ -133,6 +138,134 @@ interface DonutSegment {
           <a routerLink="/admin/availability" class="ticket-link kpi-card-link">
             {{ availableAssigneesCount() }} available · {{ asg.unassignedTickets }} unassigned
           </a>
+        </div>
+      }
+    </div>
+
+    <!-- Date window applied to every report below -->
+    <div class="card filter-bar report-range-filter" aria-label="Reporting date range">
+      <label class="filter-date">
+        <span class="meta-text">From</span>
+        <input type="date" [(ngModel)]="rangeFrom" aria-label="Report start date" />
+      </label>
+      <label class="filter-date">
+        <span class="meta-text">To</span>
+        <input type="date" [(ngModel)]="rangeTo" aria-label="Report end date" />
+      </label>
+      <div class="filter-actions">
+        <button type="button" class="btn btn-primary" (click)="applyRange()" [disabled]="loading()">Apply range</button>
+        <button type="button" class="btn btn-outline" (click)="clearRange()" [disabled]="loading()">All time</button>
+      </div>
+    </div>
+    @if (rangeError()) {
+      <div class="alert alert-error">{{ rangeError() }}</div>
+    }
+
+    <!-- Ticket trend: daily created vs resolved -->
+    <div class="card analytics-card" data-testid="ticket-trend">
+      <div class="analytics-card-head">
+        <h2>Ticket Trend</h2>
+        @if (trend(); as t) {
+          <span class="meta-text">
+            {{ t.totalCreated }} created · {{ t.totalResolved }} resolved · {{ t.points.length }} days
+          </span>
+        }
+      </div>
+      @if (loading() && !trend()) {
+        <div class="loading-state"><span class="spinner" aria-hidden="true"></span><span>Loading trend...</span></div>
+      } @else if (trend(); as t) {
+        @if (t.totalCreated === 0 && t.totalResolved === 0) {
+          <div class="empty-state">
+            <p class="empty-state-title">No ticket activity in this window</p>
+            <p class="empty-state-description">Widen the date range to see volume over time.</p>
+          </div>
+        } @else {
+          <svg
+            class="trend-chart"
+            role="img"
+            [attr.viewBox]="'0 0 ' + chartWidth + ' ' + chartHeight"
+            preserveAspectRatio="none"
+            aria-label="Bars show tickets created per day. Inner bars show tickets resolved per day."
+          >
+            @for (bar of trendBars(); track bar.date) {
+              <rect
+                [attr.x]="bar.x"
+                [attr.y]="bar.createdY"
+                [attr.width]="bar.width"
+                [attr.height]="bar.createdHeight"
+                class="trend-created"
+              >
+                <title>{{ bar.date }}: {{ bar.createdCount }} created, {{ bar.resolvedCount }} resolved</title>
+              </rect>
+              @if (bar.resolvedCount > 0) {
+                <rect
+                  [attr.x]="bar.x + bar.width * 0.25"
+                  [attr.y]="bar.resolvedY"
+                  [attr.width]="bar.width * 0.5"
+                  [attr.height]="bar.resolvedHeight"
+                  class="trend-resolved"
+                />
+              }
+            }
+          </svg>
+          <div class="trend-axis meta-text">
+            <span>{{ t.points[0]?.date }}</span>
+            <span>{{ t.points[t.points.length - 1]?.date }}</span>
+          </div>
+        }
+      } @else {
+        <div class="empty-state">
+          <p class="empty-state-title">Trend unavailable</p>
+          <p class="empty-state-description">The ticket trend could not be loaded for this window.</p>
+        </div>
+      }
+    </div>
+
+    <!-- Reimbursement totals and status distribution -->
+    <div class="card analytics-card" data-testid="reimbursement-summary">
+      <div class="analytics-card-head">
+        <h2>Reimbursements</h2>
+        <a routerLink="/admin/reimbursements" class="ticket-link">Open reimbursement list</a>
+      </div>
+      @if (loading() && !reimbursements()) {
+        <div class="loading-state"><span class="spinner" aria-hidden="true"></span><span>Loading reimbursements...</span></div>
+      } @else if (reimbursements(); as rb) {
+        <div class="admin-kpi-grid">
+          <div class="kpi-card">
+            <span class="kpi-label">Reimbursements</span>
+            <div class="kpi-value">{{ rb.totalCount }}</div>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Total Requested</span>
+            <div class="kpi-value">{{ rb.totalRequestedAmount | currency: 'INR' : 'symbol' : '1.2-2' }}</div>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Total Approved</span>
+            <div class="kpi-value">{{ rb.totalApprovedAmount | currency: 'INR' : 'symbol' : '1.2-2' }}</div>
+          </div>
+        </div>
+        @if (rb.totalCount === 0) {
+          <div class="empty-state">
+            <p class="empty-state-title">No reimbursements in this window</p>
+            <p class="empty-state-description">Reimbursements created in the selected dates will appear here.</p>
+          </div>
+        } @else {
+          <ul class="status-distribution" aria-label="Reimbursements by request status">
+            @for (row of reimbursementShares(); track row.status) {
+              <li>
+                <span class="status-distribution-label">{{ row.label }}</span>
+                <span class="status-distribution-bar" aria-hidden="true">
+                  <span class="status-distribution-fill" [style.width.%]="row.percent"></span>
+                </span>
+                <span class="meta-text">{{ row.count }} ({{ row.percent }}%)</span>
+              </li>
+            }
+          </ul>
+        }
+      } @else {
+        <div class="empty-state">
+          <p class="empty-state-title">Reimbursement summary unavailable</p>
+          <p class="empty-state-description">The reimbursement totals could not be loaded for this window.</p>
         </div>
       }
     </div>
@@ -458,6 +591,52 @@ export class AdminDashboardComponent implements OnInit {
   readonly thresholdSaving = signal(false);
   readonly hoveredSegment = signal<DonutSegment | null>(null);
 
+  readonly trend = signal<TicketTrendReport | null>(null);
+  readonly reimbursements = signal<ReimbursementSummaryReport | null>(null);
+  readonly appliedRange = signal<ReportDateRange>({ from: null, to: null });
+  readonly rangeError = signal<string | null>(null);
+  rangeFrom = '';
+  rangeTo = '';
+
+  readonly chartWidth = 600;
+  readonly chartHeight = 160;
+
+  /** Bar geometry for the daily created (tall bars) and resolved (inner bars) series. */
+  readonly trendBars = computed(() => {
+    const points = this.trend()?.points ?? [];
+    if (points.length === 0) return [];
+    const max = Math.max(1, ...points.map((p) => p.createdCount));
+    const slot = this.chartWidth / points.length;
+    const barWidth = Math.max(2, slot * 0.6);
+    return points.map((p, i) => {
+      const createdHeight = (p.createdCount / max) * this.chartHeight;
+      const resolvedHeight = (p.resolvedCount / max) * this.chartHeight;
+      return {
+        date: p.date,
+        createdCount: p.createdCount,
+        resolvedCount: p.resolvedCount,
+        x: i * slot + (slot - barWidth) / 2,
+        width: barWidth,
+        createdY: this.chartHeight - createdHeight,
+        createdHeight,
+        resolvedY: this.chartHeight - resolvedHeight,
+        resolvedHeight
+      };
+    });
+  });
+
+  /** Share of reimbursements in each request status, for the distribution bars. */
+  readonly reimbursementShares = computed(() => {
+    const summary = this.reimbursements();
+    if (!summary) return [];
+    const total = Math.max(1, summary.totalCount);
+    return summary.byStatus.map((b) => ({
+      ...b,
+      label: getReimbursementRequestStatusLabel(b.status),
+      percent: Math.round((b.count / total) * 1000) / 10
+    }));
+  });
+
   readonly inProgressCount = computed(() => {
     const ov = this.overview();
     if (!ov?.byStatus) return 0;
@@ -483,12 +662,12 @@ export class AdminDashboardComponent implements OnInit {
 
     const circumference = 2 * Math.PI * 44;
     const colorMap: Record<number, string> = {
-      [TicketStatus.New]: '#2563EB',
-      [TicketStatus.InProgress]: '#D97706',
-      [TicketStatus.WaitingForApproval]: '#4F46E5',
-      [TicketStatus.Blocked]: '#DC2626',
-      [TicketStatus.Reopened]: '#EA580C',
-      [TicketStatus.Resolved]: '#16A34A'
+      [TicketStatus.New]: '#3D6585',
+      [TicketStatus.InProgress]: '#B7791F',
+      [TicketStatus.WaitingForApproval]: '#7A5C7E',
+      [TicketStatus.Blocked]: '#B83A3A',
+      [TicketStatus.Reopened]: '#C86B43',
+      [TicketStatus.Resolved]: '#2E7D5B'
     };
 
     let offset = 0;
@@ -570,8 +749,35 @@ export class AdminDashboardComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    this.loadDashboard();
+  }
+
+  /** Applies the typed date window to every report. */
+  applyRange(): void {
+    const dateError = validateDateRange(this.rangeFrom, this.rangeTo);
+    if (dateError) {
+      this.rangeError.set(dateError);
+      return;
+    }
+    this.rangeError.set(null);
+    this.appliedRange.set({ from: this.rangeFrom || null, to: this.rangeTo || null });
+    this.loadDashboard();
+  }
+
+  /** Returns every report to its all-time window (trends fall back to the server's 30-day default). */
+  clearRange(): void {
+    this.rangeFrom = '';
+    this.rangeTo = '';
+    this.rangeError.set(null);
+    this.appliedRange.set({ from: null, to: null });
+    this.loadDashboard();
+  }
+
+  loadDashboard(): void {
+    const range = this.appliedRange();
     this.loading.set(true);
-    let pending = 6;
+    this.error.set(null);
+    let pending = 8;
     const markSettled = (): void => {
       pending--;
       if (pending <= 0) {
@@ -579,7 +785,7 @@ export class AdminDashboardComponent implements OnInit {
       }
     };
 
-    this.adminService.getOverviewReport().subscribe({
+    this.adminService.getOverviewReport(range).subscribe({
       next: (d) => {
         this.overview.set(d);
         markSettled();
@@ -589,7 +795,7 @@ export class AdminDashboardComponent implements OnInit {
         markSettled();
       }
     });
-    this.adminService.getCategoryReport().subscribe({
+    this.adminService.getCategoryReport(range).subscribe({
       next: (d) => {
         this.categoryReport.set(d);
         markSettled();
@@ -599,7 +805,7 @@ export class AdminDashboardComponent implements OnInit {
         markSettled();
       }
     });
-    this.adminService.getAssignmentReport().subscribe({
+    this.adminService.getAssignmentReport(range).subscribe({
       next: (d) => {
         this.assignments.set(d);
         markSettled();
@@ -609,7 +815,7 @@ export class AdminDashboardComponent implements OnInit {
         markSettled();
       }
     });
-    this.adminService.getApprovalReport().subscribe({
+    this.adminService.getApprovalReport(range).subscribe({
       next: (d) => {
         this.approvals.set(d);
         markSettled();
@@ -619,13 +825,35 @@ export class AdminDashboardComponent implements OnInit {
         markSettled();
       }
     });
-    this.adminService.getResolutionReport().subscribe({
+    this.adminService.getResolutionReport(range).subscribe({
       next: (d) => {
         this.resolution.set(d);
         markSettled();
       },
       error: (err) => {
         this.error.set(err.error?.message ?? 'Failed to load resolution report.');
+        markSettled();
+      }
+    });
+    this.adminService.getTicketTrends(range).subscribe({
+      next: (d) => {
+        this.trend.set(d);
+        markSettled();
+      },
+      error: (err) => {
+        this.trend.set(null);
+        this.error.set(err.error?.message ?? 'Failed to load ticket trend.');
+        markSettled();
+      }
+    });
+    this.adminService.getReimbursementSummary(range).subscribe({
+      next: (d) => {
+        this.reimbursements.set(d);
+        markSettled();
+      },
+      error: (err) => {
+        this.reimbursements.set(null);
+        this.error.set(err.error?.message ?? 'Failed to load reimbursement summary.');
         markSettled();
       }
     });

@@ -256,8 +256,11 @@ input[type='radio'] {
 }
 
 .kpi-value {
-  font-size: var(--text-2xl);
+  font-family: var(--font-display);
+  font-size: 1.75rem;
   font-weight: var(--font-bold);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
   color: var(--text);
   margin-top: var(--space-2);
   line-height: var(--leading-tight);
@@ -620,6 +623,28 @@ tbody tr:last-child td {
   opacity: 1;
 }
 
+// Keep top-header tooltips inside the viewport (below the trigger, right-aligned on actions)
+.top-header [data-tooltip]::after {
+  top: calc(100% + 8px);
+  bottom: auto;
+  z-index: 80;
+}
+
+.header-actions [data-tooltip]::after {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+
+// Keep collapsed sidebar tooltips to the right of each rail icon
+.app-shell.sidebar-collapsed .sidebar [data-tooltip]::after {
+  left: calc(100% + 10px);
+  top: 50%;
+  bottom: auto;
+  transform: translateY(-50%);
+  z-index: 80;
+}
+
 // --------------------------------------------------------------------------
 // 9. Loading Indicators & Empty States
 // --------------------------------------------------------------------------
@@ -836,6 +861,9 @@ tbody tr:last-child td {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  border-left: 2px solid var(--border-strong);
+  padding-left: var(--space-4);
+  margin-left: var(--space-1);
 }
 
 .timeline-item {
@@ -873,6 +901,7 @@ tbody tr:last-child td {
 // 11. Responsive Breakpoints
 // --------------------------------------------------------------------------
 @media (max-width: 900px) {
+
   .detail-grid,
   .filter-bar {
     grid-template-columns: 1fr;

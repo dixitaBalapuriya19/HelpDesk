@@ -43,15 +43,18 @@ public sealed class ReimbursementService : IReimbursementService
     private readonly HelpDeskDbContext _dbContext;
     private readonly INotificationService _notificationService;
     private readonly ILogger<ReimbursementService> _logger;
+    private readonly IAuditService _auditService;
 
     public ReimbursementService(
         HelpDeskDbContext dbContext,
         INotificationService notificationService,
-        ILogger<ReimbursementService> logger)
+        ILogger<ReimbursementService> logger,
+        IAuditService auditService)
     {
         _dbContext = dbContext;
         _notificationService = notificationService;
         _logger = logger;
+        _auditService = auditService;
     }
 
     /// <inheritdoc />
@@ -219,6 +222,14 @@ public sealed class ReimbursementService : IReimbursementService
                 notificationType: NotificationTypes.ReimbursementCreated,
                 createdAtUtc: utcNow,
                 cancellationToken);
+
+            // Amounts and descriptions are intentionally left out of the audit trail.
+            _auditService.Record(
+                "Reimbursements",
+                "Created",
+                ticketId.ToString(),
+                ticketInfo.TicketNumber,
+                "Reimbursement details submitted.");
 
             try
             {
@@ -516,6 +527,13 @@ public sealed class ReimbursementService : IReimbursementService
                 createdAtUtc: utcNow,
                 cancellationToken);
 
+            _auditService.Record(
+                "Reimbursements",
+                "Updated",
+                ticketId.ToString(),
+                ticketInfo.TicketNumber,
+                "Reimbursement details updated.");
+
             await _dbContext.SaveChangesAsync(cancellationToken);
 
             cancellationToken.ThrowIfCancellationRequested();
@@ -680,6 +698,172 @@ public sealed class ReimbursementService : IReimbursementService
         errorMessage = null;
         return true;
     }
+
+    /// <inheritdoc />
+    public async Task<TicketOperationResult<AdminReimbursementListResponseDto>> GetAdminReimbursementsAsync(
+        ReimbursementListQueryParametersDto queryParameters,
+        Guid currentUserId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(queryParameters);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (queryParameters.Page < 1)
+        {
+            return TicketOperationResult<AdminReimbursementListResponseDto>.BadRequest("Page must be at least 1.");
+        }
+
+        if (queryParameters.PageSize < 1)
+        {
+            return TicketOperationResult<AdminReimbursementListResponseDto>.BadRequest("PageSize must be at least 1.");
+        }
+
+        if (currentUserId == Guid.Empty)
+        {
+            return TicketOperationResult<AdminReimbursementListResponseDto>.Forbidden(
+                "Authenticated user identifier is invalid.");
+        }
+
+        var (isActive, roles) = await TicketService.GetServerSideUserAccessAsync(
+            _dbContext,
+            currentUserId,
+            cancellationToken);
+
+        if (!isActive || !roles.Contains(AppRoles.Admin))
+        {
+            return TicketOperationResult<AdminReimbursementListResponseDto>.Forbidden(
+                "Only active administrators can view reimbursements.");
+        }
+
+        IQueryable<ReimbursementDetail> query = _dbContext.ReimbursementDetails.AsNoTracking();
+
+        if (queryParameters.CreatedFromUtc.HasValue)
+        {
+            var from = queryParameters.CreatedFromUtc.Value;
+            query = query.Where(r => r.CreatedAtUtc >= from);
+        }
+
+        if (queryParameters.CreatedToUtc.HasValue)
+        {
+            var to = queryParameters.CreatedToUtc.Value;
+            query = query.Where(r => r.CreatedAtUtc <= to);
+        }
+
+        if (queryParameters.ExpenseFromUtc.HasValue)
+        {
+            var from = queryParameters.ExpenseFromUtc.Value;
+            query = query.Where(r => r.ExpenseDate >= from);
+        }
+
+        if (queryParameters.ExpenseToUtc.HasValue)
+        {
+            var to = queryParameters.ExpenseToUtc.Value;
+            query = query.Where(r => r.ExpenseDate <= to);
+        }
+
+        query = ApplyRequestStatusFilter(_dbContext, query, queryParameters.Status);
+
+        var pageSize = Math.Min(queryParameters.PageSize, ReimbursementListQueryParametersDto.MaxPageSize);
+        var page = queryParameters.Page;
+        var totalCount = await query.CountAsync(cancellationToken);
+        var totalPages = totalCount == 0 ? 0 : (int)Math.Ceiling(totalCount / (double)pageSize);
+
+        var rows = totalCount == 0
+            ? []
+            : await query
+                .OrderByDescending(r => r.CreatedAtUtc)
+                .ThenByDescending(r => r.Id)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .Select(r => new
+                {
+                    r.Id,
+                    r.TicketId,
+                    TicketNumber = r.Ticket.TicketNumber,
+                    TicketTitle = r.Ticket.Title,
+                    RequesterName = (r.Ticket.Requester.FirstName + " " + r.Ticket.Requester.LastName).Trim(),
+                    r.RequestedAmount,
+                    r.ApprovedAmount,
+                    r.ExpenseDate,
+                    r.CreatedAtUtc,
+                    LatestApprovalStatus = _dbContext.Approvals
+                        .Where(a => a.TicketId == r.TicketId)
+                        .OrderByDescending(a => a.RequestedAtUtc)
+                        .ThenByDescending(a => a.Id)
+                        .Select(a => (ApprovalStatus?)a.ApprovalStatus)
+                        .FirstOrDefault()
+                })
+                .ToListAsync(cancellationToken);
+
+        var items = rows.Select(r => new AdminReimbursementListItemDto
+        {
+            Id = r.Id,
+            TicketId = r.TicketId,
+            TicketNumber = r.TicketNumber,
+            TicketTitle = r.TicketTitle,
+            RequesterName = r.RequesterName,
+            RequestStatus = ToRequestStatus(r.LatestApprovalStatus),
+            RequestedAmount = r.RequestedAmount,
+            ApprovedAmount = r.ApprovedAmount,
+            ExpenseDate = r.ExpenseDate,
+            CreatedAtUtc = r.CreatedAtUtc
+        }).ToList();
+
+        return TicketOperationResult<AdminReimbursementListResponseDto>.Success(new AdminReimbursementListResponseDto
+        {
+            Items = items,
+            Page = page,
+            PageSize = pageSize,
+            TotalCount = totalCount,
+            TotalPages = totalPages
+        });
+    }
+
+    /// <summary>
+    /// Restricts reimbursements to a request status. The status comes from the ticket's most recent approval request,
+    /// so a rejected request followed by a new request is reported by the new request.
+    /// </summary>
+    internal static IQueryable<ReimbursementDetail> ApplyRequestStatusFilter(
+        HelpDeskDbContext dbContext,
+        IQueryable<ReimbursementDetail> query,
+        ReimbursementRequestStatus? status)
+    {
+        if (!status.HasValue)
+        {
+            return query;
+        }
+
+        var approvals = dbContext.Approvals;
+        return status.Value switch
+        {
+            ReimbursementRequestStatus.NotRequested =>
+                query.Where(r => !approvals.Any(a => a.TicketId == r.TicketId)),
+            ReimbursementRequestStatus.Pending => WhereLatestApprovalIs(query, approvals, ApprovalStatus.Pending),
+            ReimbursementRequestStatus.Approved => WhereLatestApprovalIs(query, approvals, ApprovalStatus.Approved),
+            ReimbursementRequestStatus.Rejected => WhereLatestApprovalIs(query, approvals, ApprovalStatus.Rejected),
+            _ => throw new ArgumentOutOfRangeException(nameof(status), status, "Unknown reimbursement status.")
+        };
+    }
+
+    internal static ReimbursementRequestStatus ToRequestStatus(ApprovalStatus? latestApprovalStatus) =>
+        latestApprovalStatus switch
+        {
+            ApprovalStatus.Pending => ReimbursementRequestStatus.Pending,
+            ApprovalStatus.Approved => ReimbursementRequestStatus.Approved,
+            ApprovalStatus.Rejected => ReimbursementRequestStatus.Rejected,
+            _ => ReimbursementRequestStatus.NotRequested
+        };
+
+    private static IQueryable<ReimbursementDetail> WhereLatestApprovalIs(
+        IQueryable<ReimbursementDetail> query,
+        IQueryable<Approval> approvals,
+        ApprovalStatus target) =>
+        query.Where(r => approvals
+            .Where(a => a.TicketId == r.TicketId)
+            .OrderByDescending(a => a.RequestedAtUtc)
+            .ThenByDescending(a => a.Id)
+            .Take(1)
+            .Any(a => a.ApprovalStatus == target));
 
     private async Task<ReimbursementDetailResponseDto?> LoadReimbursementDtoAsync(
         Guid ticketId,

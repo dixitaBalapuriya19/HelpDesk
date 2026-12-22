@@ -1,0 +1,21 @@
+
+# Secret-scanning configuration for gitleaks (used by the CI security job and locally).
+title = "HelpDesk gitleaks configuration"
+
+[extend]
+# Keep the built-in rule set.
+useDefault = true
+
+[[rules]]
+id = "hardcoded-ci-sa-password"
+description = "A literal SQL Server SA password in a workflow. Use a GitHub Actions secret instead."
+regex = '''MSSQL_SA_PASSWORD:\s*["']?[^"'\s$\{][^"'\s]*'''
+tags = ["ci", "password"]
+
+[allowlist]
+description = "Test fixtures and local build caches"
+# Ignored local build cache (also listed in HelpDesk.Web/.gitignore).
+paths = ['''\.angular/''']
+# The 32-byte JWT key used only by the test projects through UseSetting (base64 form and its decoded form).
+# It is a public test fixture, not a deployment key. Stopwords match substrings of the finding's secret.
+stopwords = ["MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY", "0123456789abcdef0123456789abcdef"]

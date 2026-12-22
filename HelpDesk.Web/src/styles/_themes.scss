@@ -1,5 +1,5 @@
 // ==========================================================================
-// HelpDesk Design System — Light & Dark Theme Tokens
+// Help Desk — Modern Ledger Design System: Light & Dark Themes
 // Light mode is the default; dark mode activates via [data-theme="dark"]
 // or .theme-dark on the root/body element.
 // ==========================================================================
@@ -9,82 +9,90 @@
 .theme-light {
   color-scheme: light;
 
-  // Brand Palette
-  --color-navy: #153B66;
-  --color-primary: #2563EB;
-  --color-primary-hover: #1D4ED8;
-  --color-primary-soft: #EAF2FF;
-  --color-on-primary: #FFFFFF;
+  // Brand Palette — Warm Ledger + Terracotta Accent
+  --color-navy: #252522;
+  --color-primary: #C86B43;
+  --color-primary-hover: #B05A34;
+  --color-primary-soft: rgba(200, 107, 67, 0.12);
+  --color-on-primary: #FFFEFA;
 
   // Surfaces & Backgrounds
-  --bg: #F5F7FA;
-  --surface: #FFFFFF;
-  --surface-subtle: #F8FAFC;
-  --surface-hover: #F1F5F9;
+  --bg: #F7F4ED;
+  --surface: #FFFEFA;
+  --surface-subtle: #F2EFE8;
+  --surface-hover: #EAE5DA;
 
-  // Typography Colors
-  --text: #263445;
-  --muted: #5B6B7F;
-  --text-subtle: #64748B;
+  // Typography Colors (adjusted secondary text slightly for AA contrast on ivory)
+  --text: #252522;
+  --muted: #5F5C55;
+  --text-subtle: #77746D;
 
   // Borders
-  --border: #E2E8F0;
-  --border-strong: #CBD5E1;
+  --border: #E8E3D9;
+  --border-strong: #D5CEC1;
 
-  // Sidebar
-  --sidebar-bg: var(--surface);
-  --sidebar-text: var(--text);
-  --sidebar-muted: var(--muted);
-  --sidebar-hover: var(--surface-hover);
-  --sidebar-active: var(--color-primary-soft);
-  --sidebar-border: var(--border);
+  // Warm Ivory Sidebar
+  --sidebar-bg: #EEEAE1;
+  --sidebar-text: #252522;
+  --sidebar-muted: #5F5C55;
+  --sidebar-hover: #E5E0D5;
+  --sidebar-active: rgba(200, 107, 67, 0.14);
+  --sidebar-border: #DFD9CC;
 
-  // Shadows
-  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
-  --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
-  --shadow-lg: 0 10px 24px rgba(15, 23, 42, 0.12);
+  // Shadows (warm, subtle paper elevation)
+  --shadow-xs: 0 1px 2px rgba(37, 37, 34, 0.04);
+  --shadow-sm: 0 1px 3px rgba(37, 37, 34, 0.05), 0 1px 2px rgba(37, 37, 34, 0.03);
+  --shadow-md: 0 4px 14px rgba(37, 37, 34, 0.07);
+  --shadow-lg: 0 12px 28px rgba(37, 37, 34, 0.11);
 
   // Controls
-  --input-bg: #FFFFFF;
-  --disabled-bg: #F1F5F9;
-  --secondary-bg: #E2E8F0;
-  --secondary-hover: #CBD5E1;
-  --backdrop-bg: rgba(15, 23, 42, 0.45);
-  --tooltip-bg: #153B66;
-  --tooltip-text: #FFFFFF;
+  --input-bg: #FFFEFA;
+  --disabled-bg: #EFECE5;
+  --secondary-bg: #EAE5DA;
+  --secondary-hover: #DFD9CC;
+  --backdrop-bg: rgba(37, 37, 34, 0.44);
+  --tooltip-bg: #252522;
+  --tooltip-text: #F7F4ED;
 
-  // Semantic Colors
-  --danger: #DC2626;
-  --danger-hover: #B91C1C;
-  --danger-soft: #FEF2F2;
-  --danger-text: #991B1B;
-  --danger-border: #FECACA;
+  // Semantic Colors (distinct from terracotta accent)
+  --danger: #B83A3A;
+  --danger-hover: #992F2F;
+  --danger-soft: #FBF0F0;
+  --danger-text: #8F2B2B;
+  --danger-border: #EBCACA;
 
-  --success: #16A34A;
-  --success-soft: #F0FDF4;
-  --success-text: #166534;
-  --success-border: #BBF7D0;
+  --success: #2E7D5B;
+  --success-soft: #EDF6F1;
+  --success-text: #1F5C41;
+  --success-border: #BBDCC9;
 
-  --warning: #D97706;
-  --warning-soft: #FFFBEB;
-  --warning-text: #92400E;
-  --warning-border: #FDE68A;
+  --warning: #B7791F;
+  --warning-soft: #FCF6E8;
+  --warning-text: #825410;
+  --warning-border: #EAD5A6;
 
-  --info: #2563EB;
-  --info-soft: #EAF2FF;
-  --info-text: #153B66;
-  --info-border: #BFDBFE;
+  --info: #3D6585;
+  --info-soft: #EDF3F7;
+  --info-text: #2B4B66;
+  --info-border: #C4D7E6;
 
-  // Priority Semantic Tokens
-  --priority-critical-bg: #FEF2F2;
-  --priority-critical-text: #991B1B;
-  --priority-high-bg: #FFF7ED;
-  --priority-high-text: #9A3412;
-  --priority-medium-bg: #EAF2FF;
-  --priority-medium-text: #153B66;
-  --priority-low-bg: #F1F5F9;
-  --priority-low-text: #475569;
+  // Priority Semantic Tokens (distinct, accessible)
+  --priority-critical-bg: #FBF0F0;
+  --priority-critical-text: #8F2B2B;
+  --priority-high-bg: #FBF1EA;
+  --priority-high-text: #9A4A23;
+  --priority-medium-bg: #EDF3F7;
+  --priority-medium-text: #2B4B66;
+  --priority-low-bg: #EFECE5;
+  --priority-low-text: #524F49;
+
+  // Chart Series Palette
+  --chart-1: #3D6585;
+  --chart-2: #C86B43;
+  --chart-3: #B7791F;
+  --chart-4: #2E7D5B;
+  --chart-5: #7A5C7E;
+  --chart-6: #8C887F;
 
   // Legacy Aliases (preserved for compatibility)
   --primary: var(--color-primary);
@@ -95,82 +103,90 @@
 .theme-dark {
   color-scheme: dark;
 
-  // Brand Palette
-  --color-navy: #0F2744;
-  --color-primary: #3B82F6;
-  --color-primary-hover: #60A5FA;
-  --color-primary-soft: rgba(59, 130, 246, 0.16);
-  --color-on-primary: #FFFFFF;
+  // Brand Palette — Warm Charcoal Ledger + Soft Terracotta
+  --color-navy: #141514;
+  --color-primary: #E18A61;
+  --color-primary-hover: #EAA17E;
+  --color-primary-soft: rgba(225, 138, 97, 0.16);
+  --color-on-primary: #191A19;
 
   // Surfaces & Backgrounds
-  --bg: #0B1220;
-  --surface: #111B2E;
-  --surface-subtle: #162238;
-  --surface-hover: #1C2B45;
+  --bg: #191A19;
+  --surface: #252824;
+  --surface-subtle: #2C302B;
+  --surface-hover: #323630;
 
   // Typography Colors
-  --text: #E6EDF6;
-  --muted: #94A3B8;
-  --text-subtle: #7C8FA6;
+  --text: #F2F0E9;
+  --muted: #AAA99F;
+  --text-subtle: #8F8E85;
 
   // Borders
-  --border: #23324D;
-  --border-strong: #33476B;
+  --border: #383B35;
+  --border-strong: #4A4E46;
 
   // Sidebar
-  --sidebar-bg: var(--surface);
-  --sidebar-text: var(--text);
-  --sidebar-muted: var(--muted);
-  --sidebar-hover: var(--surface-hover);
-  --sidebar-active: var(--color-primary-soft);
-  --sidebar-border: var(--border);
+  --sidebar-bg: #20221F;
+  --sidebar-text: #F2F0E9;
+  --sidebar-muted: #AAA99F;
+  --sidebar-hover: #2B2E29;
+  --sidebar-active: rgba(225, 138, 97, 0.18);
+  --sidebar-border: #32352F;
 
   // Shadows
-  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.25);
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35), 0 1px 2px rgba(0, 0, 0, 0.25);
-  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4);
-  --shadow-lg: 0 10px 24px rgba(0, 0, 0, 0.5);
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.36), 0 1px 2px rgba(0, 0, 0, 0.26);
+  --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.42);
+  --shadow-lg: 0 12px 28px rgba(0, 0, 0, 0.52);
 
   // Controls
-  --input-bg: #0F172A;
-  --disabled-bg: #1A253A;
-  --secondary-bg: #1E293B;
-  --secondary-hover: #29384F;
-  --backdrop-bg: rgba(2, 6, 23, 0.72);
-  --tooltip-bg: #1E293B;
-  --tooltip-text: #F8FAFC;
+  --input-bg: #1F211E;
+  --disabled-bg: #2B2E29;
+  --secondary-bg: #2F332D;
+  --secondary-hover: #3B4038;
+  --backdrop-bg: rgba(12, 13, 12, 0.72);
+  --tooltip-bg: #2F332D;
+  --tooltip-text: #F2F0E9;
 
   // Semantic Colors
-  --danger: #EF4444;
-  --danger-hover: #DC2626;
-  --danger-soft: rgba(239, 68, 68, 0.16);
-  --danger-text: #FCA5A5;
-  --danger-border: rgba(239, 68, 68, 0.35);
+  --danger: #E06C6C;
+  --danger-hover: #EC8888;
+  --danger-soft: rgba(224, 108, 108, 0.16);
+  --danger-text: #F5B2B2;
+  --danger-border: rgba(224, 108, 108, 0.35);
 
-  --success: #22C55E;
-  --success-soft: rgba(34, 197, 94, 0.16);
-  --success-text: #86EFAC;
-  --success-border: rgba(34, 197, 94, 0.35);
+  --success: #5BAE88;
+  --success-soft: rgba(91, 174, 136, 0.16);
+  --success-text: #9EDAC0;
+  --success-border: rgba(91, 174, 136, 0.35);
 
-  --warning: #F59E0B;
-  --warning-soft: rgba(245, 158, 11, 0.16);
-  --warning-text: #FCD34D;
-  --warning-border: rgba(245, 158, 11, 0.35);
+  --warning: #DFAD56;
+  --warning-soft: rgba(223, 173, 86, 0.16);
+  --warning-text: #F2D295;
+  --warning-border: rgba(223, 173, 86, 0.35);
 
-  --info: #3B82F6;
-  --info-soft: rgba(59, 130, 246, 0.18);
-  --info-text: #93C5FD;
-  --info-border: rgba(59, 130, 246, 0.35);
+  --info: #78A2C4;
+  --info-soft: rgba(120, 162, 196, 0.18);
+  --info-text: #B4CFE6;
+  --info-border: rgba(120, 162, 196, 0.35);
 
   // Priority Semantic Tokens
-  --priority-critical-bg: rgba(239, 68, 68, 0.18);
-  --priority-critical-text: #FCA5A5;
-  --priority-high-bg: rgba(249, 115, 22, 0.18);
-  --priority-high-text: #FDBA74;
-  --priority-medium-bg: rgba(59, 130, 246, 0.18);
-  --priority-medium-text: #93C5FD;
-  --priority-low-bg: rgba(148, 163, 184, 0.16);
-  --priority-low-text: #CBD5E1;
+  --priority-critical-bg: rgba(224, 108, 108, 0.18);
+  --priority-critical-text: #F5B2B2;
+  --priority-high-bg: rgba(225, 138, 97, 0.18);
+  --priority-high-text: #F5BE9E;
+  --priority-medium-bg: rgba(120, 162, 196, 0.18);
+  --priority-medium-text: #B4CFE6;
+  --priority-low-bg: rgba(170, 169, 159, 0.15);
+  --priority-low-text: #D1D0C7;
+
+  // Chart Series Palette
+  --chart-1: #78A2C4;
+  --chart-2: #E18A61;
+  --chart-3: #DFAD56;
+  --chart-4: #5BAE88;
+  --chart-5: #B293B8;
+  --chart-6: #9A988F;
 
   // Legacy Aliases
   --primary: var(--color-primary);

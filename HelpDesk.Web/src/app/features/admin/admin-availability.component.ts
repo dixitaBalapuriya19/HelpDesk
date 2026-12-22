@@ -38,7 +38,7 @@ export interface AssigneeOverviewRow {
       <div class="alert alert-error">{{ errorMessage() }}</div>
     }
 
-    <div class="card filter-bar">
+    <div class="card filter-bar filter-bar-two">
       <input
         type="text"
         [(ngModel)]="searchTerm"

@@ -54,17 +54,20 @@ public sealed class TicketStatusService : ITicketStatusService
     private readonly INotificationService _notificationService;
     private readonly IEmailService _emailService;
     private readonly ILogger<TicketStatusService> _logger;
+    private readonly IAuditService _auditService;
 
     public TicketStatusService(
         HelpDeskDbContext dbContext,
         INotificationService notificationService,
         IEmailService emailService,
-        ILogger<TicketStatusService> logger)
+        ILogger<TicketStatusService> logger,
+        IAuditService auditService)
     {
         _dbContext = dbContext;
         _notificationService = notificationService;
         _emailService = emailService;
         _logger = logger;
+        _auditService = auditService;
     }
 
     /// <inheritdoc />
@@ -382,6 +385,13 @@ public sealed class TicketStatusService : ITicketStatusService
                     notificationType: NotificationTypes.TicketStatusChanged,
                     createdAtUtc: now,
                     cancellationToken);
+
+                _auditService.Record(
+                    "Tickets",
+                    "StatusChanged",
+                    ticket.Id.ToString(),
+                    ticket.TicketNumber,
+                    $"Ticket status changed to {effectiveFinalStatus}{(isRequesterOnlyActor ? " by the requester" : string.Empty)}.");
 
                 await _dbContext.SaveChangesAsync(cancellationToken);
 

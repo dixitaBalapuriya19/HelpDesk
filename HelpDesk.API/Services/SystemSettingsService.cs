@@ -20,13 +20,16 @@ public sealed class SystemSettingsService : ISystemSettingsService
         "Configured reimbursement amount threshold (INR) above which claims are flagged as exceeding standard limit.";
 
     private readonly HelpDeskDbContext _dbContext;
+    private readonly IAuditService _auditService;
     private readonly ILogger<SystemSettingsService> _logger;
 
     public SystemSettingsService(
         HelpDeskDbContext dbContext,
+        IAuditService auditService,
         ILogger<SystemSettingsService> logger)
     {
         _dbContext = dbContext;
+        _auditService = auditService;
         _logger = logger;
     }
 
@@ -134,6 +137,13 @@ public sealed class SystemSettingsService : ISystemSettingsService
                 setting.UpdatedByUserId = adminUserId;
                 setting.UpdatedAtUtc = utcNow;
             }
+
+            _auditService.Record(
+                "Settings",
+                "Updated",
+                "ReimbursementApprovalThreshold",
+                "Reimbursement approval threshold",
+                $"Threshold set to {formattedValue} INR.");
 
             await _dbContext.SaveChangesAsync(cancellationToken);
 

@@ -40,17 +40,20 @@ public sealed class ApprovalService : IApprovalService
     private readonly INotificationService _notificationService;
     private readonly IEmailService _emailService;
     private readonly ILogger<ApprovalService> _logger;
+    private readonly IAuditService _auditService;
 
     public ApprovalService(
         HelpDeskDbContext dbContext,
         INotificationService notificationService,
         IEmailService emailService,
-        ILogger<ApprovalService> logger)
+        ILogger<ApprovalService> logger,
+        IAuditService auditService)
     {
         _dbContext = dbContext;
         _notificationService = notificationService;
         _emailService = emailService;
         _logger = logger;
+        _auditService = auditService;
     }
 
     /// <inheritdoc />
@@ -411,6 +414,83 @@ public sealed class ApprovalService : IApprovalService
     }
 
     /// <inheritdoc />
+    public async Task<TicketOperationResult<ApprovalHistoryResponseDto>> GetApprovalsAsync(
+        ApprovalListQueryParametersDto queryParameters,
+        Guid currentUserId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(queryParameters);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (queryParameters.Page < 1)
+        {
+            return TicketOperationResult<ApprovalHistoryResponseDto>.BadRequest("Page must be at least 1.");
+        }
+
+        if (queryParameters.PageSize < 1)
+        {
+            return TicketOperationResult<ApprovalHistoryResponseDto>.BadRequest("PageSize must be at least 1.");
+        }
+
+        if (currentUserId == Guid.Empty)
+        {
+            return TicketOperationResult<ApprovalHistoryResponseDto>.Forbidden(
+                "Authenticated user identifier is invalid.");
+        }
+
+        var (isActive, roles) = await TicketService.GetServerSideUserAccessAsync(
+            _dbContext,
+            currentUserId,
+            cancellationToken);
+
+        if (!isActive || !roles.Contains(AppRoles.Admin))
+        {
+            return TicketOperationResult<ApprovalHistoryResponseDto>.Forbidden(
+                "Only active administrators can view approval requests.");
+        }
+
+        IQueryable<Approval> filtered = _dbContext.Approvals.AsNoTracking();
+
+        if (queryParameters.Status.HasValue)
+        {
+            var status = queryParameters.Status.Value;
+            filtered = filtered.Where(a => a.ApprovalStatus == status);
+        }
+
+        if (queryParameters.RequestedFromUtc.HasValue)
+        {
+            var from = queryParameters.RequestedFromUtc.Value;
+            filtered = filtered.Where(a => a.RequestedAtUtc >= from);
+        }
+
+        if (queryParameters.RequestedToUtc.HasValue)
+        {
+            var to = queryParameters.RequestedToUtc.Value;
+            filtered = filtered.Where(a => a.RequestedAtUtc <= to);
+        }
+
+        if (queryParameters.DecidedFromUtc.HasValue)
+        {
+            var from = queryParameters.DecidedFromUtc.Value;
+            filtered = filtered.Where(a => a.DecidedAtUtc != null && a.DecidedAtUtc >= from);
+        }
+
+        if (queryParameters.DecidedToUtc.HasValue)
+        {
+            var to = queryParameters.DecidedToUtc.Value;
+            filtered = filtered.Where(a => a.DecidedAtUtc != null && a.DecidedAtUtc <= to);
+        }
+
+        var effectivePageSize = Math.Min(queryParameters.PageSize, ApprovalListQueryParametersDto.MaxPageSize);
+        var ordered = filtered
+            .OrderByDescending(a => a.RequestedAtUtc)
+            .ThenByDescending(a => a.Id);
+
+        var result = await GetPagedApprovalsAsync(ordered, queryParameters.Page, effectivePageSize, cancellationToken);
+        return TicketOperationResult<ApprovalHistoryResponseDto>.Success(result);
+    }
+
+    /// <inheritdoc />
     public async Task<TicketOperationResult<ApprovalResponseDto>> DecideApprovalAsync(
         Guid approvalId,
         ApprovalDecisionRequestDto request,
@@ -663,6 +743,14 @@ public sealed class ApprovalService : IApprovalService
                         : NotificationTypes.ApprovalRejected,
                     createdAtUtc: now,
                     cancellationToken);
+
+                // Decision type and ids only: remarks and amounts are intentionally left out of the audit trail.
+                _auditService.Record(
+                    "Approvals",
+                    isApproved ? "Approved" : "Rejected",
+                    approval.Id.ToString(),
+                    ticket.TicketNumber,
+                    $"Approval request {(isApproved ? "approved" : "rejected")} for ticket {ticket.TicketNumber}.");
 
                 await _dbContext.SaveChangesAsync(cancellationToken);
 

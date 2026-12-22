@@ -97,6 +97,7 @@ export interface PendingAttachmentItem {
               <select
                 id="employee"
                 [formControl]="employeeControl"
+                aria-label="Employee"
                 (change)="onEmployeeSelected()"
                 [attr.aria-busy]="employeesLoading()"
               >

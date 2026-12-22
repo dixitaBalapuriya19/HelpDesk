@@ -23,6 +23,9 @@ public class Approval
 
     public DateTimeOffset? DecidedAtUtc { get; set; }
 
+    /// <summary>When approvers were last reminded about this pending request. Used to prevent duplicate reminders.</summary>
+    public DateTimeOffset? LastReminderAtUtc { get; set; }
+
     public Ticket Ticket { get; set; } = null!;
 
     public ApplicationUser RequestedByUser { get; set; } = null!;

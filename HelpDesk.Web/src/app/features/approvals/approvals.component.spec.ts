@@ -22,7 +22,8 @@ describe('ApprovalsComponent — Approved Amount & Pagination (Phase 10.2)', () 
   });
 
   function flushPendingPage(page = 1, totalCount = 1, totalPages = 1): void {
-    httpMock.expectOne(`/api/approvals/pending?page=${page}&pageSize=20`).flush({
+    // The approvals page now uses the admin list endpoint, defaulting to the Pending status.
+    httpMock.expectOne(`/api/approvals?page=${page}&pageSize=20&status=${ApprovalStatus.Pending}`).flush({
       items: [
         {
           id: 'apr-1',

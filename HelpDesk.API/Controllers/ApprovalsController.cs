@@ -94,6 +94,28 @@ public class ApprovalsController : ControllerBase
     }
 
     /// <summary>
+    /// Lists approval requests across tickets with optional status and UTC date filters (Admin only).
+    /// </summary>
+    [HttpGet("approvals")]
+    [Authorize(Policy = AuthorizationPolicies.AdminOnly)]
+    [ProducesResponseType(typeof(ApprovalHistoryResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> GetApprovals(
+        [FromQuery] ApprovalListQueryParametersDto queryParameters,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetCurrentUserId(out var currentUserId))
+        {
+            return Unauthorized(new { message = "Invalid authentication token." });
+        }
+
+        var result = await _approvalService.GetApprovalsAsync(queryParameters, currentUserId, cancellationToken);
+        return result.Succeeded ? Ok(result.Data) : ToErrorResult(result);
+    }
+
+    /// <summary>
     /// Retrieves all pending approval requests across tickets (Admin only).
     /// </summary>
     [HttpGet("approvals/pending")]

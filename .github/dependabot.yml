@@ -1,0 +1,25 @@
+# Opens pull requests when a dependency has a security update or a newer version.
+version: 2
+updates:
+  - package-ecosystem: "nuget"
+    directory: "/HelpDesk.API"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: "nuget"
+    directory: "/HelpDesk.Tests"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: "npm"
+    directory: "/HelpDesk.Web"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"

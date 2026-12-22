@@ -169,6 +169,9 @@ namespace HelpDesk.API.Migrations
                     b.Property<DateTimeOffset?>("LockoutEnd")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<bool>("MustChangePassword")
+                        .HasColumnType("bit");
+
                     b.Property<string>("NormalizedEmail")
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
@@ -232,6 +235,9 @@ namespace HelpDesk.API.Migrations
 
                     b.Property<Guid?>("DecidedByUserId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("LastReminderAtUtc")
+                        .HasColumnType("datetimeoffset");
 
                     b.Property<DateTimeOffset>("RequestedAtUtc")
                         .ValueGeneratedOnAdd()
@@ -369,6 +375,60 @@ namespace HelpDesk.API.Migrations
                     b.HasIndex("UploadedByUserId");
 
                     b.ToTable("Attachments");
+                });
+
+            modelBuilder.Entity("HelpDesk.API.Models.AuditEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("ActorEmail")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<Guid?>("ActorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Area")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("IpAddress")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTimeOffset>("OccurredAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("TargetId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("TargetLabel")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OccurredAtUtc");
+
+                    b.HasIndex("Area", "OccurredAtUtc");
+
+                    b.ToTable("AuditEntries");
                 });
 
             modelBuilder.Entity("HelpDesk.API.Models.Category", b =>
@@ -628,6 +688,28 @@ namespace HelpDesk.API.Migrations
                     b.ToTable("ReimbursementDetails");
                 });
 
+            modelBuilder.Entity("HelpDesk.API.Models.RevokedToken", b =>
+                {
+                    b.Property<Guid>("TokenId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("ExpiresAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("RevokedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("TokenId");
+
+                    b.HasIndex("ExpiresAtUtc");
+
+                    b.ToTable("RevokedTokens");
+                });
+
             modelBuilder.Entity("HelpDesk.API.Models.SubCategory", b =>
                 {
                     b.Property<Guid>("Id")
@@ -725,6 +807,12 @@ namespace HelpDesk.API.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("nvarchar(4000)");
 
+                    b.Property<DateTimeOffset?>("LastAssigneeReminderAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("LastRequesterReminderAtUtc")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<string>("Priority")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -772,6 +860,8 @@ namespace HelpDesk.API.Migrations
                     b.HasIndex("AssignedToId", "Status");
 
                     b.HasIndex("CreatedAtUtc", "Id");
+
+                    b.HasIndex("Status", "UpdatedAtUtc");
 
                     b.HasIndex("RequesterId", "CreatedAtUtc", "Id");
 

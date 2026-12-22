@@ -9,6 +9,7 @@ import { ShellComponent } from './layout/shell.component';
 import { RequesterDashboardComponent } from './requester/requester-dashboard.component';
 import { AssigneeDashboardComponent } from './assignee/assignee-dashboard.component';
 import { AdminDashboardComponent } from './admin/admin-dashboard.component';
+import { flushBackgroundRequests } from '../testing/background-requests';
 
 describe('Role-Specific Dashboards, Navigation & Routing', () => {
   let httpMock: HttpTestingController;
@@ -40,6 +41,7 @@ describe('Role-Specific Dashboards, Navigation & Routing', () => {
   });
 
   afterEach(() => {
+    flushBackgroundRequests(httpMock);
     httpMock.verify();
     localStorage.clear();
   });
@@ -288,6 +290,19 @@ describe('Role-Specific Dashboards, Navigation & Routing', () => {
     httpMock.expectOne('/api/admin/reports/resolution').flush({
       resolvedTicketsCount: 6,
       averageResolutionHours: 3.5
+    });
+    httpMock.expectOne('/api/admin/reports/ticket-trends').flush({
+      fromUtc: '2026-11-22T00:00:00Z',
+      toUtc: '2026-12-22T00:00:00Z',
+      totalCreated: 3,
+      totalResolved: 1,
+      points: [{ date: '2026-12-21', createdCount: 3, resolvedCount: 1 }]
+    });
+    httpMock.expectOne('/api/admin/reports/reimbursements').flush({
+      totalCount: 2,
+      totalRequestedAmount: 900,
+      totalApprovedAmount: 300,
+      byStatus: []
     });
     httpMock.expectOne('/api/system-settings/reimbursement-threshold').flush({
       key: 'ReimbursementApprovalThreshold',

@@ -91,7 +91,9 @@ public interface ITicketService
         Guid requesterUserId,
         CancellationToken cancellationToken = default);
 
+    /// <param name="inactiveBeforeUtc">Cutoff for <see cref="AssigneeDashboardSummaryDto.StaleAssignedCount"/>; null leaves it at zero.</param>
     Task<TicketOperationResult<AssigneeDashboardSummaryDto>> GetAssigneeDashboardSummaryAsync(
         Guid assigneeUserId,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        DateTimeOffset? inactiveBeforeUtc = null);
 }

@@ -3,10 +3,12 @@ import { CommonModule } from '@angular/common';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Subject, Subscription, debounceTime, distinctUntilChanged, filter, of, switchMap, catchError } from 'rxjs';
 import { NotificationItem, Ticket } from '../../core/models/helpdesk.models';
+import { AdminService } from '../../core/services/admin.service';
 import { AuthService } from '../../core/services/auth.service';
 import { NotificationService } from '../../core/services/notification.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { TicketService } from '../../core/services/ticket.service';
+import { ViewerRole, getNotificationTarget } from '../../core/utils/workflow';
 
 interface PageContext {
   title: string;
@@ -24,7 +26,11 @@ export class ShellComponent implements OnInit, OnDestroy {
   readonly notificationService = inject(NotificationService);
   readonly themeService = inject(ThemeService);
   private readonly ticketService = inject(TicketService);
+  private readonly adminService = inject(AdminService);
   private readonly router = inject(Router);
+
+  /** Open approval requests, shown as a badge on the Approvals nav item. Admins only; 0 otherwise. */
+  readonly pendingApprovalCount = signal(0);
 
   readonly sidebarCollapsed = signal(false);
   readonly mobileMenuOpen = signal(false);
@@ -69,6 +75,10 @@ export class ShellComponent implements OnInit, OnDestroy {
       this.loadOwnAvailability();
     }
 
+    if (this.authService.isAdmin()) {
+      this.loadPendingApprovalCount();
+    }
+
     this.subscriptions.add(
       this.router.events
         .pipe(filter((event): event is NavigationEnd => event instanceof NavigationEnd))
@@ -76,6 +86,9 @@ export class ShellComponent implements OnInit, OnDestroy {
           this.currentUrl.set(event.urlAfterRedirects || event.url);
           this.closeAllDropdowns();
           this.closeMobileMenu();
+          if (this.authService.isAdmin()) {
+            this.loadPendingApprovalCount();
+          }
         })
     );
 
@@ -197,11 +210,7 @@ export class ShellComponent implements OnInit, OnDestroy {
   openNotification(notification: NotificationItem): void {
     const navigateToTarget = () => {
       this.closeAllDropdowns();
-      if (notification.ticketId) {
-        void this.router.navigate(['/tickets', notification.ticketId]);
-      } else {
-        void this.router.navigate(['/notifications']);
-      }
+      void this.router.navigate(getNotificationTarget(notification, this.currentRole()));
     };
 
     if (!notification.isRead) {
@@ -292,6 +301,28 @@ export class ShellComponent implements OnInit, OnDestroy {
     void this.router.navigate(['/login']);
   }
 
+  /** The viewer's primary role for workflow routing and indicators, or null when signed out. */
+  currentRole(): ViewerRole | null {
+    if (this.authService.isAdmin()) {
+      return 'Admin';
+    }
+    if (this.authService.isAssignee()) {
+      return 'Assignee';
+    }
+    if (this.authService.isRequester()) {
+      return 'Requester';
+    }
+    return null;
+  }
+
+  private loadPendingApprovalCount(): void {
+    // Only the total is needed, so ask for a single row.
+    this.adminService.getPendingApprovals(1, 1).subscribe({
+      next: (res) => this.pendingApprovalCount.set(res.totalCount ?? 0),
+      error: () => this.pendingApprovalCount.set(0)
+    });
+  }
+
   private loadRecentNotifications(): void {
     this.notificationsLoading.set(true);
     this.notificationsError.set('');
@@ -334,6 +365,12 @@ export class ShellComponent implements OnInit, OnDestroy {
     }
     if (cleanUrl.startsWith('/admin/categories')) {
       return { title: 'Categories', breadcrumb: 'Management / Categories' };
+    }
+    if (cleanUrl.startsWith('/admin/reimbursements')) {
+      return { title: 'Reimbursements', breadcrumb: 'Operations / Reimbursements' };
+    }
+    if (cleanUrl.startsWith('/admin/audit')) {
+      return { title: 'Audit Log', breadcrumb: 'Management / Audit Log' };
     }
     if (cleanUrl.startsWith('/admin/subcategories')) {
       return { title: 'Subcategories', breadcrumb: 'Management / Subcategories' };

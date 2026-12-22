@@ -71,7 +71,7 @@ interface PendingCategoryConfirm {
       </div>
     }
 
-    <div class="card filter-bar">
+    <div class="card filter-bar filter-bar-three">
       <input
         type="text"
         [(ngModel)]="searchTerm"

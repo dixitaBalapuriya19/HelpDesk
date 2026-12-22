@@ -240,12 +240,12 @@ export class RequesterDashboardComponent implements OnInit {
 
     const circumference = 2 * Math.PI * 44;
     const definitions: { status: TicketStatus; label: string; color: string }[] = [
-      { status: TicketStatus.New, label: 'New', color: '#2563EB' },
-      { status: TicketStatus.InProgress, label: 'In Progress', color: '#D97706' },
-      { status: TicketStatus.WaitingForApproval, label: 'Waiting Approval', color: '#153B66' },
-      { status: TicketStatus.Blocked, label: 'Blocked', color: '#DC2626' },
-      { status: TicketStatus.Reopened, label: 'Reopened', color: '#EA580C' },
-      { status: TicketStatus.Resolved, label: 'Resolved', color: '#16A34A' }
+      { status: TicketStatus.New, label: 'New', color: '#3D6585' },
+      { status: TicketStatus.InProgress, label: 'In Progress', color: '#B7791F' },
+      { status: TicketStatus.WaitingForApproval, label: 'Waiting Approval', color: '#7A5C7E' },
+      { status: TicketStatus.Blocked, label: 'Blocked', color: '#B83A3A' },
+      { status: TicketStatus.Reopened, label: 'Reopened', color: '#C86B43' },
+      { status: TicketStatus.Resolved, label: 'Resolved', color: '#2E7D5B' }
     ];
 
     const countByStatus = new Map<TicketStatus, number>();

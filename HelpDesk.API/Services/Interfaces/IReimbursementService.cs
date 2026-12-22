@@ -19,6 +19,12 @@ public interface IReimbursementService
         Guid currentUserId,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Lists reimbursements with request-status and date filters (Admin only).</summary>
+    Task<TicketOperationResult<AdminReimbursementListResponseDto>> GetAdminReimbursementsAsync(
+        ReimbursementListQueryParametersDto queryParameters,
+        Guid currentUserId,
+        CancellationToken cancellationToken = default);
+
     Task<TicketOperationResult<ReimbursementDetailResponseDto>> UpdateReimbursementAsync(
         Guid ticketId,
         UpdateReimbursementDetailRequestDto request,

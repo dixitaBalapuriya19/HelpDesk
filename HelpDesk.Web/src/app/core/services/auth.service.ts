@@ -8,6 +8,32 @@ import { AuthResponse, CurrentUser } from '../models/helpdesk.models';
 const TOKEN_STORAGE_KEY = 'helpdesk_jwt_token';
 const USER_STORAGE_KEY = 'helpdesk_current_user';
 
+/** Outcome of reading a JWT payload: the decoded claims, or why they could not be read. */
+type TokenPayloadResult = { exp?: unknown } | 'not-jwt' | 'undecodable';
+
+/**
+ * Reads the payload segment of a JWT (base64url JSON). Tokens without three segments are 'not-jwt',
+ * and payloads that fail to decode are 'undecodable'. Never throws.
+ */
+export function readTokenPayload(token: string): TokenPayloadResult {
+  const parts = token.split('.');
+  if (parts.length !== 3) {
+    return 'not-jwt';
+  }
+
+  try {
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+    const payload: unknown = JSON.parse(atob(padded));
+    if (payload === null || payload === undefined) {
+      return 'undecodable';
+    }
+    return payload as { exp?: unknown };
+  } catch {
+    return 'undecodable';
+  }
+}
+
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly http = inject(HttpClient);
@@ -33,20 +59,43 @@ export class AuthService {
   readonly isAssignee = computed(() => this.hasRole('Assignee'));
   readonly isRequester = computed(() => this.hasRole('Requester'));
 
+  readonly mustChangePassword = computed(() => this._user()?.mustChangePassword === true);
+
   login(email: string, password: string): Observable<AuthResponse> {
     return this.http
       .post<AuthResponse>(`${environment.apiBaseUrl}/auth/login`, { email, password })
-      .pipe(
-        tap((response) => {
-          localStorage.setItem(TOKEN_STORAGE_KEY, response.accessToken);
-          localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(response.user));
-          this._token.set(response.accessToken);
-          this._user.set(response.user);
-          this.sessionValidated = true;
-          this.sessionInit$ = null;
-          this.scheduleExpiryLogout(response.accessToken);
-        })
-      );
+      .pipe(tap((response) => this.storeSession(response)));
+  }
+
+  /** Changes the signed-in user's password. The server returns a fresh token for this session. */
+  changePassword(currentPassword: string, newPassword: string): Observable<AuthResponse> {
+    return this.http
+      .post<AuthResponse>(`${environment.apiBaseUrl}/auth/change-password`, { currentPassword, newPassword })
+      .pipe(tap((response) => this.storeSession(response)));
+  }
+
+  /** Asks for a reset link. The server gives the same reply whether or not the email has an account. */
+  requestPasswordReset(email: string): Observable<{ message: string }> {
+    return this.http.post<{ message: string }>(`${environment.apiBaseUrl}/auth/forgot-password`, { email });
+  }
+
+  /** Completes a reset with the token from the emailed link. */
+  resetPassword(email: string, token: string, newPassword: string): Observable<{ message: string }> {
+    return this.http.post<{ message: string }>(`${environment.apiBaseUrl}/auth/reset-password`, {
+      email,
+      token,
+      newPassword
+    });
+  }
+
+  private storeSession(response: AuthResponse): void {
+    localStorage.setItem(TOKEN_STORAGE_KEY, response.accessToken);
+    localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(response.user));
+    this._token.set(response.accessToken);
+    this._user.set(response.user);
+    this.sessionValidated = true;
+    this.sessionInit$ = null;
+    this.scheduleExpiryLogout(response.accessToken);
   }
 
   initializeSession(): Observable<CurrentUser | null> {
@@ -84,22 +133,17 @@ export class AuthService {
   }
 
   isTokenExpired(token: string): boolean {
-    const parts = token.split('.');
-    if (parts.length !== 3) {
+    const payload = readTokenPayload(token);
+    if (payload === 'not-jwt') {
       return false;
     }
-
-    try {
-      const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
-      const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
-      const payload = JSON.parse(atob(padded)) as { exp?: unknown };
-      if (typeof payload.exp !== 'number') {
-        return false;
-      }
-      return Date.now() >= payload.exp * 1000;
-    } catch {
+    if (payload === 'undecodable') {
       return true;
     }
+    if (typeof payload.exp !== 'number') {
+      return false;
+    }
+    return Date.now() >= payload.exp * 1000;
   }
 
   refreshMe(): Observable<CurrentUser> {
@@ -174,19 +218,11 @@ export class AuthService {
   }
 
   private getTokenExpiry(token: string): number | null {
-    const parts = token.split('.');
-    if (parts.length !== 3) {
+    const payload = readTokenPayload(token);
+    if (typeof payload === 'string') {
       return null;
     }
-
-    try {
-      const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
-      const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
-      const payload = JSON.parse(atob(padded)) as { exp?: unknown };
-      return typeof payload.exp === 'number' ? payload.exp * 1000 : null;
-    } catch {
-      return null;
-    }
+    return typeof payload.exp === 'number' ? payload.exp * 1000 : null;
   }
 
   private loadValidInitialToken(): string | null {

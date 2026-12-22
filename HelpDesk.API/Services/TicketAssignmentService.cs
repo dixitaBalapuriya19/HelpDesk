@@ -20,17 +20,20 @@ public sealed class TicketAssignmentService : ITicketAssignmentService
     private readonly INotificationService _notificationService;
     private readonly IEmailService _emailService;
     private readonly ILogger<TicketAssignmentService> _logger;
+    private readonly IAuditService _auditService;
 
     public TicketAssignmentService(
         HelpDeskDbContext dbContext,
         INotificationService notificationService,
         IEmailService emailService,
-        ILogger<TicketAssignmentService> logger)
+        ILogger<TicketAssignmentService> logger,
+        IAuditService auditService)
     {
         _dbContext = dbContext;
         _notificationService = notificationService;
         _emailService = emailService;
         _logger = logger;
+        _auditService = auditService;
     }
 
     /// <inheritdoc />
@@ -145,6 +148,13 @@ public sealed class TicketAssignmentService : ITicketAssignmentService
                     adminUserId,
                     now,
                     cancellationToken);
+
+                _auditService.Record(
+                    "Tickets",
+                    "Assigned",
+                    ticket.Id.ToString(),
+                    ticket.TicketNumber,
+                    $"Ticket assigned to assignee {assigneeId}.");
 
                 await _dbContext.SaveChangesAsync(cancellationToken);
 
@@ -335,6 +345,13 @@ public sealed class TicketAssignmentService : ITicketAssignmentService
                     now,
                     cancellationToken);
 
+                _auditService.Record(
+                    "Tickets",
+                    "AutoAssigned",
+                    ticket.Id.ToString(),
+                    ticket.TicketNumber,
+                    $"Ticket automatically assigned to assignee {selected.Id}.");
+
                 await _dbContext.SaveChangesAsync(cancellationToken);
 
                 cancellationToken.ThrowIfCancellationRequested();
@@ -484,6 +501,13 @@ public sealed class TicketAssignmentService : ITicketAssignmentService
                     notificationType: NotificationTypes.TicketUnassigned,
                     createdAtUtc: now,
                     cancellationToken);
+
+                _auditService.Record(
+                    "Tickets",
+                    "Unassigned",
+                    ticket.Id.ToString(),
+                    ticket.TicketNumber,
+                    "Ticket unassigned.");
 
                 await _dbContext.SaveChangesAsync(cancellationToken);
 

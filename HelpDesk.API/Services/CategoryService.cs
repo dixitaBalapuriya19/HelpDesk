@@ -20,13 +20,16 @@ public sealed class CategoryService : ICategoryService
     public const int MaxDescriptionLength = 500;
 
     private readonly HelpDeskDbContext _dbContext;
+    private readonly IAuditService _auditService;
     private readonly ILogger<CategoryService> _logger;
 
     public CategoryService(
         HelpDeskDbContext dbContext,
+        IAuditService auditService,
         ILogger<CategoryService> logger)
     {
         _dbContext = dbContext;
+        _auditService = auditService;
         _logger = logger;
     }
 
@@ -196,6 +199,7 @@ public sealed class CategoryService : ICategoryService
             };
 
             _dbContext.Categories.Add(category);
+            _auditService.Record("Categories", "Created", category.Id.ToString(), normalizedName, "Category created.");
 
             try
             {
@@ -310,6 +314,7 @@ public sealed class CategoryService : ICategoryService
 
             category.Name = normalizedName;
             category.Description = normalizedDescription;
+            _auditService.Record("Categories", "Updated", category.Id.ToString(), normalizedName, "Category name or description updated.");
 
             try
             {
@@ -392,6 +397,12 @@ public sealed class CategoryService : ICategoryService
             if (category.IsActive != isActive)
             {
                 category.IsActive = isActive;
+                _auditService.Record(
+                    "Categories",
+                    "StatusChanged",
+                    category.Id.ToString(),
+                    category.Name,
+                    isActive ? "Category activated." : "Category deactivated.");
                 await _dbContext.SaveChangesAsync(cancellationToken);
             }
 
@@ -630,6 +641,12 @@ public sealed class CategoryService : ICategoryService
             };
 
             _dbContext.SubCategories.Add(subCategory);
+            _auditService.Record(
+                "SubCategories",
+                "Created",
+                subCategory.Id.ToString(),
+                normalizedName,
+                $"Sub-category created with default priority {subCategory.DefaultPriority}.");
 
             try
             {
@@ -763,6 +780,12 @@ public sealed class CategoryService : ICategoryService
             subCategory.Name = normalizedName;
             subCategory.Description = normalizedDescription;
             subCategory.DefaultPriority = request.DefaultPriority.Value;
+            _auditService.Record(
+                "SubCategories",
+                "Updated",
+                subCategory.Id.ToString(),
+                normalizedName,
+                $"Sub-category updated; default priority {subCategory.DefaultPriority}.");
 
             try
             {
@@ -863,6 +886,12 @@ public sealed class CategoryService : ICategoryService
             if (subCategory.IsActive != isActive)
             {
                 subCategory.IsActive = isActive;
+                _auditService.Record(
+                    "SubCategories",
+                    "StatusChanged",
+                    subCategory.Id.ToString(),
+                    subCategory.Name,
+                    isActive ? "Sub-category activated." : "Sub-category deactivated.");
                 await _dbContext.SaveChangesAsync(cancellationToken);
             }
 

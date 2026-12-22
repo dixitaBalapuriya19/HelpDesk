@@ -61,7 +61,7 @@ interface PendingAssignmentConfirm {
       </div>
     }
 
-    <div class="card filter-bar">
+    <div class="card filter-bar filter-bar-single">
       <select [(ngModel)]="viewMode" (ngModelChange)="onViewModeChange($event)" aria-label="Filter tickets by assignment">
         <option value="unassigned">Unassigned Tickets{{ viewModeSignal() === 'unassigned' ? ' (' + totalCount() + ')' : '' }}</option>
         <option value="assigned">Assigned Tickets{{ viewModeSignal() === 'assigned' ? ' (' + totalCount() + ')' : '' }}</option>

@@ -35,6 +35,16 @@ public class Ticket
 
     public DateTimeOffset? ResolvedAtUtc { get; set; }
 
+    /// <summary>When the assignee last received an inactivity reminder. Used to prevent duplicate reminders.</summary>
+    public DateTimeOffset? LastAssigneeReminderAtUtc { get; set; }
+
+    /// <summary>
+    /// Reserved and currently unused. Requester reminders are intentionally not implemented: no ticket state
+    /// identifies a required requester action, so nothing reads or writes this value. Do not treat it as a working
+    /// reminder. It is kept because removing a mapped column requires a migration.
+    /// </summary>
+    public DateTimeOffset? LastRequesterReminderAtUtc { get; set; }
+
     public ApplicationUser Requester { get; set; } = null!;
 
     public ApplicationUser? AssignedTo { get; set; }

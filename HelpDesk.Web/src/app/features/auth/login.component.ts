@@ -1,39 +1,46 @@
 import { Component, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule],
+  imports: [CommonModule, ReactiveFormsModule, RouterLink],
+  styleUrl: './login.component.scss',
   template: `
-    <div class="auth-split">
-      <section class="auth-brand-panel" aria-label="HelpDesk Portal Overview">
-        <div class="auth-brand-content">
-          <div class="auth-brand-logo">
-            <div class="brand-badge">HD</div>
-            <span class="auth-brand-name">HelpDesk Portal</span>
+    <div class="login-split">
+      <section class="login-brand-panel" aria-label="Help Desk Overview">
+        <div class="login-brand-content">
+          <div class="login-brand-logo">
+            <div class="login-brand-badge" aria-hidden="true">HD</div>
+            <span class="login-brand-name">Help Desk</span>
           </div>
 
-          <h1 class="auth-brand-title">Finance &amp; Payroll Support, Simplified.</h1>
-          <p class="auth-brand-desc">
-            Streamlined ticket tracking, priority triage, and reimbursement approvals in one unified workspace.
+          <div class="login-brand-accent" aria-hidden="true"></div>
+
+          <h1 class="login-brand-title">
+            Every request deserves<br />a clear path forward.
+          </h1>
+          <p class="login-brand-desc">
+            One connected workspace for employee support, service requests, and approvals.
+            Stay informed, track progress, and get the help you need.
           </p>
         </div>
       </section>
 
-      <section class="auth-form-panel">
-        <div class="auth-card">
-          <div class="auth-card-header">
-            <h2>Sign in to your account</h2>
-            <p class="subtitle">Enter your corporate email and password to continue</p>
+      <section class="login-form-panel" aria-label="Sign in">
+        <div class="login-card">
+          <div class="login-card-header">
+            <p class="login-eyebrow">SECURE ACCESS</p>
+            <h2>Welcome back.</h2>
+            <p class="login-card-subtitle">Sign in to access your workspace.</p>
           </div>
 
           <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
-            <div class="field">
-              <label for="email" class="form-label">Email</label>
+            <div class="field login-field">
+              <label for="email" class="form-label">Email address</label>
               <input
                 id="email"
                 type="email"
@@ -46,8 +53,11 @@ import { AuthService } from '../../core/services/auth.service';
               }
             </div>
 
-            <div class="field">
-              <label for="password" class="form-label">Password</label>
+            <div class="field login-field">
+              <div class="login-field-head">
+                <label for="password" class="form-label">Password</label>
+                <a routerLink="/account/forgot-password" class="login-forgot-link">Forgot password?</a>
+              </div>
               <div class="password-input-wrap">
                 <input
                   id="password"
@@ -61,6 +71,7 @@ import { AuthService } from '../../core/services/auth.service';
                   class="password-toggle-btn"
                   (click)="togglePasswordVisibility()"
                   [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'"
+                  [attr.aria-pressed]="showPassword()"
                 >
                   <span class="icon icon-sm" aria-hidden="true">
                     @if (showPassword()) {
@@ -77,10 +88,10 @@ import { AuthService } from '../../core/services/auth.service';
             </div>
 
             @if (errorMessage()) {
-              <div class="alert alert-error">{{ errorMessage() }}</div>
+              <div class="alert alert-error" role="alert">{{ errorMessage() }}</div>
             }
 
-            <button type="submit" class="btn btn-primary btn-lg btn-full" [disabled]="loading()">
+            <button type="submit" class="btn btn-primary btn-lg btn-full login-submit-btn" [disabled]="loading()">
               @if (loading()) {
                 <span class="spinner spinner-sm" aria-hidden="true"></span>
                 <span>Signing in...</span>

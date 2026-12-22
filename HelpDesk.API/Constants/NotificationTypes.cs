@@ -20,4 +20,6 @@ public static class NotificationTypes
     public const string UserRolesChanged = "UserRolesChanged";
     public const string AccountActivated = "AccountActivated";
     public const string AccountDeactivated = "AccountDeactivated";
+    public const string TicketAttentionReminder = "TicketAttentionReminder";
+    public const string ApprovalReminder = "ApprovalReminder";
 }

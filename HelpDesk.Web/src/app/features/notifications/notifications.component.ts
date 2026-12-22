@@ -2,7 +2,13 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { NotificationService } from '../../core/services/notification.service';
+import { AuthService } from '../../core/services/auth.service';
 import { NotificationItem } from '../../core/models/helpdesk.models';
+import {
+  getNotificationTarget,
+  getNotificationTypeLabel,
+  isReminderNotification
+} from '../../core/utils/workflow';
 
 @Component({
   selector: 'app-notifications',
@@ -41,11 +47,16 @@ import { NotificationItem } from '../../core/models/helpdesk.models';
     } @else {
       <div class="notification-list">
         @for (n of notifications(); track n.id) {
-          <div class="notification-card" [class.unread]="!n.isRead">
+          <div class="notification-card" [class.unread]="!n.isRead" [attr.data-type]="n.notificationType">
             <div class="notification-card-body">
               <div class="notification-card-meta">
                 <strong class="notification-card-title">{{ n.title }}</strong>
-                <span class="pill">{{ n.notificationType }}</span>
+                <span class="pill" [class.pill-internal]="isReminder(n.notificationType)">
+                  {{ typeLabel(n.notificationType) }}
+                </span>
+                @if (isReminder(n.notificationType)) {
+                  <span class="badge badge-danger">Reminder</span>
+                }
                 @if (!n.isRead) {
                   <span class="badge badge-primary">Unread</span>
                 }
@@ -54,8 +65,10 @@ import { NotificationItem } from '../../core/models/helpdesk.models';
               <span class="meta-text notification-card-time">{{ n.createdAtUtc | date: 'medium' }}</span>
             </div>
             <div class="notification-card-actions inline-actions">
-              @if (n.ticketId) {
-                <a [routerLink]="['/tickets', n.ticketId]" class="btn btn-outline btn-sm">View Ticket</a>
+              @if (n.ticketId || n.notificationType === 'ApprovalReminder') {
+                <a [routerLink]="targetFor(n)" class="btn btn-outline btn-sm">
+                  {{ n.notificationType === 'ApprovalReminder' && isAdmin() ? 'Review Approvals' : 'View Ticket' }}
+                </a>
               }
               @if (!n.isRead) {
                 <button type="button" class="btn btn-primary btn-sm" (click)="markRead(n.id)">
@@ -103,6 +116,10 @@ import { NotificationItem } from '../../core/models/helpdesk.models';
 })
 export class NotificationsComponent implements OnInit {
   private readonly notificationService = inject(NotificationService);
+  private readonly authService = inject(AuthService);
+
+  readonly typeLabel = getNotificationTypeLabel;
+  readonly isReminder = isReminderNotification;
   readonly notifications = signal<NotificationItem[]>([]);
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
@@ -144,6 +161,21 @@ export class NotificationsComponent implements OnInit {
         ),
       error: (err) => this.error.set(err.error?.message ?? 'Failed to mark notification as read.')
     });
+  }
+
+  isAdmin(): boolean {
+    return this.authService.isAdmin();
+  }
+
+  targetFor(n: NotificationItem): string[] {
+    const role = this.authService.isAdmin()
+      ? 'Admin'
+      : this.authService.isAssignee()
+        ? 'Assignee'
+        : this.authService.isRequester()
+          ? 'Requester'
+          : null;
+    return getNotificationTarget(n, role);
   }
 
   markAllRead(): void {

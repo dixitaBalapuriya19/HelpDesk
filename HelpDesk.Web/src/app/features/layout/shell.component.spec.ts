@@ -5,6 +5,7 @@ import { Router, provideRouter } from '@angular/router';
 import { Component } from '@angular/core';
 import { ShellComponent } from './shell.component';
 import { ThemeService } from '../../core/services/theme.service';
+import { flushBackgroundRequests } from '../../testing/background-requests';
 
 @Component({ standalone: true, template: '<div>Stub</div>' })
 class StubPageComponent {}
@@ -46,6 +47,7 @@ describe('ShellComponent (Phase 2 Layout)', () => {
   });
 
   afterEach(() => {
+    flushBackgroundRequests(httpMock);
     httpMock.verify();
     localStorage.clear();
     document.documentElement.removeAttribute('data-theme');

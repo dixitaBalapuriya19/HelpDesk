@@ -38,7 +38,8 @@ public sealed class TicketStatusServiceTests
             db,
             notificationMock.Object,
             emailMock.Object,
-            NullLogger<TicketStatusService>.Instance);
+            NullLogger<TicketStatusService>.Instance,
+            new HelpDesk.Tests.TestHelpers.NoOpAuditService());
     }
 
     [Fact]

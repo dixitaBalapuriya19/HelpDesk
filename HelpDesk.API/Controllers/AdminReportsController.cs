@@ -130,6 +130,49 @@ public class AdminReportsController : ControllerBase
         return result.Succeeded ? Ok(result.Data) : ToErrorResult(result);
     }
 
+    /// <summary>
+    /// Returns daily created and resolved ticket counts for a UTC date range (default: last 30 days, maximum 366 days).
+    /// </summary>
+    [HttpGet("ticket-trends")]
+    [ProducesResponseType(typeof(TicketTrendReportDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> GetTicketTrends(
+        [FromQuery] ReportDateRangeQueryDto query,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetCurrentUserId(out var currentUserId))
+        {
+            return Unauthorized(new { message = "Invalid authentication token." });
+        }
+
+        var result = await _adminReportService.GetTicketTrendsAsync(query, currentUserId, cancellationToken);
+        return result.Succeeded ? Ok(result.Data) : ToErrorResult(result);
+    }
+
+    /// <summary>
+    /// Returns reimbursement totals (requested and approved amounts) and the request-status distribution
+    /// for reimbursements created within an optional UTC date range.
+    /// </summary>
+    [HttpGet("reimbursements")]
+    [ProducesResponseType(typeof(ReimbursementSummaryReportDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> GetReimbursementSummary(
+        [FromQuery] ReportDateRangeQueryDto query,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetCurrentUserId(out var currentUserId))
+        {
+            return Unauthorized(new { message = "Invalid authentication token." });
+        }
+
+        var result = await _adminReportService.GetReimbursementSummaryAsync(query, currentUserId, cancellationToken);
+        return result.Succeeded ? Ok(result.Data) : ToErrorResult(result);
+    }
+
     private bool TryGetCurrentUserId(out Guid userId)
     {
         var userIdValue = User.FindFirstValue(ClaimTypes.NameIdentifier)

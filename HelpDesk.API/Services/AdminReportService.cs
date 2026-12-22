@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using HelpDesk.API.Constants;
 using HelpDesk.API.Data;
+using HelpDesk.API.DTOs.Reimbursements;
 using HelpDesk.API.DTOs.Reports;
 using HelpDesk.API.Models;
 using HelpDesk.API.Models.Enums;
@@ -14,6 +15,12 @@ namespace HelpDesk.API.Services;
 /// </summary>
 public sealed class AdminReportService : IAdminReportService
 {
+    /// <summary>Trend window used when the caller gives no date bounds.</summary>
+    public const int DefaultTrendDays = 30;
+
+    /// <summary>Upper bound on the number of daily points a single trend request may return.</summary>
+    public const int MaxTrendDays = 366;
+
     private readonly HelpDeskDbContext _dbContext;
 
     public AdminReportService(HelpDeskDbContext dbContext)
@@ -342,6 +349,161 @@ public sealed class AdminReportService : IAdminReportService
             ToUtc = toUtc,
             ResolvedTicketsCount = resolvedCount,
             AverageResolutionHours = avgHours
+        });
+    }
+
+    /// <inheritdoc />
+    public async Task<TicketOperationResult<TicketTrendReportDto>> GetTicketTrendsAsync(
+        ReportDateRangeQueryDto query,
+        Guid currentUserId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (!TryNormalizeDateRange(query, out var requestedFrom, out var requestedTo, out var validationError))
+        {
+            return TicketOperationResult<TicketTrendReportDto>.BadRequest(validationError!);
+        }
+
+        var accessError = await ValidateActiveAdminAsync<TicketTrendReportDto>(currentUserId, cancellationToken);
+        if (accessError is not null)
+        {
+            return accessError;
+        }
+
+        // Whole UTC days. Without bounds the trend covers the last 30 days, which keeps the output small.
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var toDate = requestedTo.HasValue ? DateOnly.FromDateTime(requestedTo.Value.UtcDateTime) : today;
+        var fromDate = requestedFrom.HasValue
+            ? DateOnly.FromDateTime(requestedFrom.Value.UtcDateTime)
+            : toDate.AddDays(-(DefaultTrendDays - 1));
+
+        if (fromDate > toDate)
+        {
+            return TicketOperationResult<TicketTrendReportDto>.BadRequest("FromUtc cannot be later than ToUtc.");
+        }
+
+        var dayCount = toDate.DayNumber - fromDate.DayNumber + 1;
+        if (dayCount > MaxTrendDays)
+        {
+            return TicketOperationResult<TicketTrendReportDto>.BadRequest(
+                $"Ticket trend ranges cannot exceed {MaxTrendDays} days.");
+        }
+
+        var windowStart = new DateTimeOffset(fromDate.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        var windowEndExclusive = new DateTimeOffset(toDate.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+
+        var createdByDay = await _dbContext.Tickets
+            .AsNoTracking()
+            .Where(t => t.CreatedAtUtc >= windowStart && t.CreatedAtUtc < windowEndExclusive)
+            .GroupBy(t => new { t.CreatedAtUtc.Year, t.CreatedAtUtc.Month, t.CreatedAtUtc.Day })
+            .Select(g => new { g.Key.Year, g.Key.Month, g.Key.Day, Count = g.Count() })
+            .ToListAsync(cancellationToken);
+
+        var resolvedByDay = await _dbContext.Tickets
+            .AsNoTracking()
+            .Where(t => t.ResolvedAtUtc != null
+                        && t.ResolvedAtUtc >= windowStart
+                        && t.ResolvedAtUtc < windowEndExclusive)
+            .GroupBy(t => new
+            {
+                t.ResolvedAtUtc!.Value.Year,
+                t.ResolvedAtUtc!.Value.Month,
+                t.ResolvedAtUtc!.Value.Day
+            })
+            .Select(g => new { g.Key.Year, g.Key.Month, g.Key.Day, Count = g.Count() })
+            .ToListAsync(cancellationToken);
+
+        var createdLookup = createdByDay.ToDictionary(x => (x.Year, x.Month, x.Day), x => x.Count);
+        var resolvedLookup = resolvedByDay.ToDictionary(x => (x.Year, x.Month, x.Day), x => x.Count);
+
+        var points = new List<TicketTrendPointDto>(dayCount);
+        for (var day = fromDate; day <= toDate; day = day.AddDays(1))
+        {
+            var key = (day.Year, day.Month, day.Day);
+            points.Add(new TicketTrendPointDto
+            {
+                Date = day,
+                CreatedCount = createdLookup.GetValueOrDefault(key, 0),
+                ResolvedCount = resolvedLookup.GetValueOrDefault(key, 0)
+            });
+        }
+
+        return TicketOperationResult<TicketTrendReportDto>.Success(new TicketTrendReportDto
+        {
+            FromUtc = windowStart,
+            ToUtc = windowEndExclusive,
+            TotalCreated = points.Sum(p => p.CreatedCount),
+            TotalResolved = points.Sum(p => p.ResolvedCount),
+            Points = points
+        });
+    }
+
+    /// <inheritdoc />
+    public async Task<TicketOperationResult<ReimbursementSummaryReportDto>> GetReimbursementSummaryAsync(
+        ReportDateRangeQueryDto query,
+        Guid currentUserId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (!TryNormalizeDateRange(query, out var fromUtc, out var toUtc, out var validationError))
+        {
+            return TicketOperationResult<ReimbursementSummaryReportDto>.BadRequest(validationError!);
+        }
+
+        var accessError = await ValidateActiveAdminAsync<ReimbursementSummaryReportDto>(currentUserId, cancellationToken);
+        if (accessError is not null)
+        {
+            return accessError;
+        }
+
+        IQueryable<ReimbursementDetail> baseQuery = _dbContext.ReimbursementDetails.AsNoTracking();
+        if (fromUtc.HasValue)
+        {
+            var from = fromUtc.Value;
+            baseQuery = baseQuery.Where(r => r.CreatedAtUtc >= from);
+        }
+
+        if (toUtc.HasValue)
+        {
+            var to = toUtc.Value;
+            baseQuery = baseQuery.Where(r => r.CreatedAtUtc <= to);
+        }
+
+        var buckets = new List<ReimbursementStatusBucketDto>();
+        foreach (var status in Enum.GetValues<ReimbursementRequestStatus>())
+        {
+            var totals = await ReimbursementService
+                .ApplyRequestStatusFilter(_dbContext, baseQuery, status)
+                .GroupBy(_ => 1)
+                .Select(g => new
+                {
+                    Count = g.Count(),
+                    RequestedAmount = g.Sum(r => r.RequestedAmount),
+                    ApprovedAmount = g.Sum(r => r.ApprovedAmount ?? 0m)
+                })
+                .FirstOrDefaultAsync(cancellationToken);
+
+            buckets.Add(new ReimbursementStatusBucketDto
+            {
+                Status = status,
+                Count = totals?.Count ?? 0,
+                RequestedAmount = totals?.RequestedAmount ?? 0m,
+                ApprovedAmount = totals?.ApprovedAmount ?? 0m
+            });
+        }
+
+        return TicketOperationResult<ReimbursementSummaryReportDto>.Success(new ReimbursementSummaryReportDto
+        {
+            FromUtc = fromUtc,
+            ToUtc = toUtc,
+            TotalCount = buckets.Sum(b => b.Count),
+            TotalRequestedAmount = buckets.Sum(b => b.RequestedAmount),
+            TotalApprovedAmount = buckets.Sum(b => b.ApprovedAmount),
+            ByStatus = buckets
         });
     }
 

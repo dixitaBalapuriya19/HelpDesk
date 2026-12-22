@@ -116,6 +116,39 @@ public sealed class RateLimitingTests
         }
     }
 
+    /// <summary>
+    /// Waits, with a bounded poll, until the AI provider has received the expected number of priority calls.
+    /// Accepted tickets are recommended by a background worker, so the calls can finish after the HTTP responses.
+    /// Returns as soon as the count is reached. If the timeout expires, fails with the observed count.
+    /// </summary>
+    private static async Task WaitForRecommendPriorityCallsAsync(Mock<IAiProvider> provider, int expectedCalls)
+    {
+        var timeout = TimeSpan.FromSeconds(10);
+        var pollInterval = TimeSpan.FromMilliseconds(50);
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+
+        int observed;
+        while (true)
+        {
+            observed = provider.Invocations.Count(i => i.Method.Name == nameof(IAiProvider.RecommendPriorityAsync));
+            if (observed >= expectedCalls)
+            {
+                return;
+            }
+
+            if (stopwatch.Elapsed >= timeout)
+            {
+                break;
+            }
+
+            await Task.Delay(pollInterval);
+        }
+
+        Assert.Fail(
+            $"Timed out after {timeout.TotalSeconds:0}s waiting for {expectedCalls} RecommendPriorityAsync call(s); " +
+            $"observed {observed}. The AI priority worker did not process every accepted ticket in time.");
+    }
+
     private sealed class RemoteIpStartupFilter(IPAddress? ip) : IStartupFilter
     {
         public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
@@ -443,6 +476,8 @@ public sealed class RateLimitingTests
         Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync("/api/tickets", body)).StatusCode);
         Assert.Equal(HttpStatusCode.TooManyRequests, (await client.PostAsJsonAsync("/api/tickets", body)).StatusCode);
 
+        await WaitForRecommendPriorityCallsAsync(factory.AiProviderMock, expectedCalls: 2);
+
         factory.AiProviderMock.Verify(
             p => p.RecommendPriorityAsync(It.IsAny<AiPriorityRecommendationInput>(), It.IsAny<CancellationToken>()),
             Times.Exactly(2));
@@ -486,6 +521,8 @@ public sealed class RateLimitingTests
         Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync("/api/tickets", body)).StatusCode);
         Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync("/api/tickets", body)).StatusCode);
         Assert.Equal(HttpStatusCode.TooManyRequests, (await client.PostAsJsonAsync("/api/tickets", body)).StatusCode);
+
+        await WaitForRecommendPriorityCallsAsync(factory.AiProviderMock, expectedCalls: 2);
 
         factory.AiProviderMock.Verify(
             p => p.RecommendPriorityAsync(It.IsAny<AiPriorityRecommendationInput>(), It.IsAny<CancellationToken>()),

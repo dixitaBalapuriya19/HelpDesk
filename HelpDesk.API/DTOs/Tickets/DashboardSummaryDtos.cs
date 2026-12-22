@@ -45,6 +45,12 @@ public sealed class AssigneeDashboardSummaryDto
 {
     public int TotalAssignedCount { get; set; }
 
+    /// <summary>
+    /// Open assigned tickets (New, InProgress, Blocked or Reopened) with no update within the configured
+    /// inactivity window, i.e. the tickets that would trigger an inactivity reminder.
+    /// </summary>
+    public int StaleAssignedCount { get; set; }
+
     public int OpenAssignedCount { get; set; }
 
     public int NewOrReopenedCount { get; set; }

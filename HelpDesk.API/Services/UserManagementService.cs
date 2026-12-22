@@ -27,6 +27,7 @@ public sealed class UserManagementService : IUserManagementService
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly INotificationService _notificationService;
     private readonly IEmailService _emailService;
+    private readonly IAuditService _auditService;
     private readonly ILogger<UserManagementService> _logger;
 
     public UserManagementService(
@@ -34,12 +35,14 @@ public sealed class UserManagementService : IUserManagementService
         UserManager<ApplicationUser> userManager,
         INotificationService notificationService,
         IEmailService emailService,
+        IAuditService auditService,
         ILogger<UserManagementService> logger)
     {
         _dbContext = dbContext;
         _userManager = userManager;
         _notificationService = notificationService;
         _emailService = emailService;
+        _auditService = auditService;
         _logger = logger;
     }
 
@@ -90,6 +93,8 @@ public sealed class UserManagementService : IUserManagementService
             FirstName = firstName,
             LastName = lastName,
             IsActive = true,
+            // The Admin-issued temporary password must be replaced at the user's first sign-in.
+            MustChangePassword = true,
             CreatedAtUtc = DateTimeOffset.UtcNow,
             UpdatedAtUtc = null
         };
@@ -178,6 +183,14 @@ public sealed class UserManagementService : IUserManagementService
                     return UserManagementResult<UserResponseDto>.BadRequest(
                         "Unable to assign one or more requested roles.");
                 }
+
+                _auditService.Record(
+                    "Users",
+                    "Created",
+                    user.Id.ToString(),
+                    email,
+                    $"Account created with roles: {string.Join(", ", roles)}. The user must change the temporary password at first sign-in.");
+                await _dbContext.SaveChangesAsync(cancellationToken);
 
                 cancellationToken.ThrowIfCancellationRequested();
                 await transaction.CommitAsync(cancellationToken);
@@ -397,18 +410,42 @@ public sealed class UserManagementService : IUserManagementService
             return UserManagementResult<UserResponseDto>.NotFound("User account was not found.");
         }
 
-        user.FirstName = firstName;
-        user.LastName = lastName;
-        user.UpdatedAtUtc = DateTimeOffset.UtcNow;
-
-        var updateResult = await _userManager.UpdateAsync(user);
-        if (!updateResult.Succeeded)
+        // UserManager.UpdateAsync saves on its own, so it must run inside this transaction. That way the
+        // profile change and its audit entry commit together, or neither does.
+        await using (var transaction = await _dbContext.Database.BeginTransactionAsync(
+            IsolationLevel.ReadCommitted,
+            cancellationToken))
         {
-            _logger.LogWarning(
-                "Profile update failed for user {UserId} with error codes: {ErrorCodes}.",
-                user.Id,
-                string.Join(",", updateResult.Errors.Select(e => e.Code)));
-            return UserManagementResult<UserResponseDto>.BadRequest("Unable to update the user profile.");
+            try
+            {
+                user.FirstName = firstName;
+                user.LastName = lastName;
+                user.UpdatedAtUtc = DateTimeOffset.UtcNow;
+
+                var updateResult = await _userManager.UpdateAsync(user);
+                if (!updateResult.Succeeded)
+                {
+                    await SqlServerTransactionHelper.TryRollbackAsync(transaction, _logger);
+                    _dbContext.ChangeTracker.Clear();
+                    _logger.LogWarning(
+                        "Profile update failed for user {UserId} with error codes: {ErrorCodes}.",
+                        userId,
+                        string.Join(",", updateResult.Errors.Select(e => e.Code)));
+                    return UserManagementResult<UserResponseDto>.BadRequest("Unable to update the user profile.");
+                }
+
+                _auditService.Record("Users", "Updated", user.Id.ToString(), user.Email, "Profile name updated.");
+                await _dbContext.SaveChangesAsync(cancellationToken);
+
+                cancellationToken.ThrowIfCancellationRequested();
+                await transaction.CommitAsync(cancellationToken);
+            }
+            catch (Exception)
+            {
+                await SqlServerTransactionHelper.TryRollbackAsync(transaction, _logger);
+                _dbContext.ChangeTracker.Clear();
+                throw;
+            }
         }
 
         var roles = await _userManager.GetRolesAsync(user);
@@ -539,6 +576,13 @@ public sealed class UserManagementService : IUserManagementService
                         return UserManagementResult<UserResponseDto>.Unexpected(
                             "Unable to invalidate existing authentication tokens.");
                     }
+
+                    _auditService.Record(
+                        "Users",
+                        "RolesChanged",
+                        user.Id.ToString(),
+                        user.Email,
+                        $"Roles set to: {string.Join(", ", requestedRoles)}.");
 
                     await _notificationService.StageUserNotificationAsync(
                         user.Id,
@@ -687,6 +731,13 @@ public sealed class UserManagementService : IUserManagementService
                         return UserManagementResult<UserResponseDto>.Unexpected(
                             "Unable to invalidate existing authentication tokens.");
                     }
+
+                    _auditService.Record(
+                        "Users",
+                        "StatusChanged",
+                        user.Id.ToString(),
+                        user.Email,
+                        targetIsActive ? "Account activated." : "Account deactivated.");
 
                     if (targetIsActive && !wasActive)
                     {

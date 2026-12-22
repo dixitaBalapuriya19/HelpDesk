@@ -25,7 +25,7 @@ namespace HelpDesk.Tests;
 public sealed class SqlServerOutboxConcurrencyIntegrationTests : IAsyncLifetime
 {
     private readonly string _connectionString =
-        $"Server=localhost;Database=HelpDesk_IntTest_{Guid.NewGuid():N};Trusted_Connection=True;TrustServerCertificate=True;";
+        HelpDesk.Tests.TestHelpers.SqlTestConnection.Create($"HelpDesk_IntTest_{Guid.NewGuid():N}");
 
     public async Task InitializeAsync()
     {

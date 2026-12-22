@@ -16,6 +16,12 @@ public class ApplicationUser : IdentityUser<Guid>
 
     public bool IsActive { get; set; } = true;
 
+    /// <summary>
+    /// True when the user must choose a new password before using any other endpoint
+    /// (set when an Admin issues a temporary password).
+    /// </summary>
+    public bool MustChangePassword { get; set; }
+
     public DateTimeOffset CreatedAtUtc { get; set; }
 
     public DateTimeOffset? UpdatedAtUtc { get; set; }

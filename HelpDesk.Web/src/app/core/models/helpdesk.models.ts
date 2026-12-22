@@ -91,6 +91,31 @@ export function getApprovalStatusLabel(status: ApprovalStatus | number | null | 
   return APPROVAL_STATUS_LABELS[status] ?? `Approval (${status})`;
 }
 
+/** Reimbursement request state, derived from the ticket's most recent approval request on the server. */
+export enum ReimbursementRequestStatus {
+  NotRequested = 1,
+  Pending = 2,
+  Approved = 3,
+  Rejected = 4
+}
+
+export function getReimbursementRequestStatusLabel(
+  status: ReimbursementRequestStatus | number | null | undefined
+): string {
+  switch (status) {
+    case ReimbursementRequestStatus.NotRequested:
+      return 'Not Requested';
+    case ReimbursementRequestStatus.Pending:
+      return 'Pending Approval';
+    case ReimbursementRequestStatus.Approved:
+      return 'Approved';
+    case ReimbursementRequestStatus.Rejected:
+      return 'Rejected';
+    default:
+      return 'Unknown';
+  }
+}
+
 export function getAiReviewStatusLabel(isAccepted: boolean | null | undefined): string {
   if (isAccepted === true) return 'Accepted';
   if (isAccepted === false) return 'Rejected';
@@ -103,6 +128,28 @@ export interface CurrentUser {
   firstName: string;
   lastName: string;
   roles: string[];
+  /** True when the user must choose a new password before using the app. */
+  mustChangePassword?: boolean;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  occurredAtUtc: string;
+  actorUserId: string | null;
+  actorEmail: string;
+  area: string;
+  action: string;
+  targetId: string;
+  targetLabel: string | null;
+  summary: string;
+  ipAddress: string | null;
+}
+
+export interface AuditLogPage {
+  items: AuditLogEntry[];
+  page: number;
+  pageSize: number;
+  totalCount: number;
 }
 
 export interface AuthResponse {
@@ -394,6 +441,8 @@ export interface RequesterDashboardSummary {
 
 export interface AssigneeDashboardSummary {
   totalAssignedCount: number;
+  /** Open assigned tickets with no update within the reminder inactivity window. */
+  staleAssignedCount: number;
   openAssignedCount: number;
   newOrReopenedCount: number;
   inProgressCount: number;
@@ -630,3 +679,54 @@ export function getAssignmentSourceLabel(source: AssignmentSource | number | nul
 }
 
 
+
+export interface AdminReimbursementListItem {
+  id: string;
+  ticketId: string;
+  ticketNumber: string;
+  ticketTitle: string;
+  requesterName: string;
+  requestStatus: ReimbursementRequestStatus;
+  requestedAmount: number;
+  approvedAmount?: number | null;
+  expenseDate: string;
+  createdAtUtc: string;
+}
+
+export interface AdminReimbursementListResponse {
+  items: AdminReimbursementListItem[];
+  page: number;
+  pageSize: number;
+  totalCount: number;
+  totalPages: number;
+}
+
+export interface TicketTrendPoint {
+  date: string;
+  createdCount: number;
+  resolvedCount: number;
+}
+
+export interface TicketTrendReport {
+  fromUtc: string;
+  toUtc: string;
+  totalCreated: number;
+  totalResolved: number;
+  points: TicketTrendPoint[];
+}
+
+export interface ReimbursementStatusBucket {
+  status: ReimbursementRequestStatus;
+  count: number;
+  requestedAmount: number;
+  approvedAmount: number;
+}
+
+export interface ReimbursementSummaryReport {
+  fromUtc?: string | null;
+  toUtc?: string | null;
+  totalCount: number;
+  totalRequestedAmount: number;
+  totalApprovedAmount: number;
+  byStatus: ReimbursementStatusBucket[];
+}

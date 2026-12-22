@@ -2,6 +2,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { endOfUtcDay, startOfUtcDay } from '../utils/workflow';
 import {
   AiPriorityRecommendation,
   ApprovalHistoryResponse,
@@ -35,6 +36,13 @@ export interface TicketSearchQuery {
   status?: TicketStatus | null;
   priority?: TicketPriority | null;
   assignmentState?: TicketAssignmentStateFilter | null;
+  /** Admin filter: tickets raised by this user. */
+  requesterId?: string | null;
+  /** Admin filter: tickets assigned to this user. */
+  assignedToId?: string | null;
+  /** Inclusive created-date window (YYYY-MM-DD). */
+  createdFrom?: string | null;
+  createdTo?: string | null;
   page?: number;
   pageSize?: number;
 }
@@ -66,6 +74,20 @@ export class TicketService {
     }
     if (query.assignmentState) {
       params = params.set('assignmentState', query.assignmentState);
+    }
+    if (query.requesterId) {
+      params = params.set('requesterId', query.requesterId);
+    }
+    if (query.assignedToId) {
+      params = params.set('assignedToId', query.assignedToId);
+    }
+    const createdFrom = startOfUtcDay(query.createdFrom);
+    const createdTo = endOfUtcDay(query.createdTo);
+    if (createdFrom) {
+      params = params.set('createdFromUtc', createdFrom);
+    }
+    if (createdTo) {
+      params = params.set('createdToUtc', createdTo);
     }
     params = params.set('page', String(query.page ?? 1));
     params = params.set('pageSize', String(query.pageSize ?? 20));

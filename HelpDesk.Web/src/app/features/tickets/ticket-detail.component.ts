@@ -63,7 +63,7 @@ import {
       </div>
     }
     @if (error()) {
-      <div class="alert alert-error">{{ error() }}</div>
+      <div class="alert alert-error" role="alert">{{ error() }}</div>
     }
     @if (actionMessage()) {
       <div class="alert alert-success">{{ actionMessage() }}</div>
@@ -228,6 +228,7 @@ import {
                         <input
                           type="text"
                           [(ngModel)]="aiReviewReason"
+                          aria-label="Reason for accepting or dismissing the AI priority recommendation"
                           placeholder="Reason for accepting or dismissing recommendation..."
                         />
                         <button type="button" class="btn btn-primary btn-sm" (click)="acceptAiPriority()">
@@ -305,6 +306,7 @@ import {
               <textarea
                 rows="3"
                 [(ngModel)]="newComment"
+                aria-label="Add a comment"
                 placeholder="Write a reply..."
               ></textarea>
               <div class="comment-actions">
@@ -415,7 +417,8 @@ import {
                 </div>
               }
 
-              <select [(ngModel)]="selectedAssigneeId">
+              <select [(ngModel)]="selectedAssigneeId"
+                aria-label="Assign to">
                 <option value="">Select eligible Assignee...</option>
                 @for (opt of eligibleAssignees(); track opt.assigneeId) {
                   <option [value]="opt.assigneeId">
@@ -426,6 +429,7 @@ import {
               <input
                 type="text"
                 [(ngModel)]="assignmentReason"
+                aria-label="Assignment reason"
                 placeholder="Assignment reason (optional)..."
               />
               <div class="inline-actions" style="margin-top: 8px;">
@@ -520,7 +524,8 @@ import {
               <p class="meta-text">
                 If your issue is not resolved, reopening returns this ticket to In Progress.
               </p>
-              <input type="text" [(ngModel)]="reopenRemarks" placeholder="Reason for reopening..." />
+              <input type="text" [(ngModel)]="reopenRemarks"
+                aria-label="Reason for reopening" placeholder="Reason for reopening..." />
               <button type="button" class="btn btn-primary btn-full" (click)="reopenTicket()">
                 Reopen Ticket
               </button>
@@ -530,7 +535,8 @@ import {
           @if (canManageWorkflow()) {
             <div class="card">
               <h3>Update Status</h3>
-              <select [(ngModel)]="selectedStatus">
+              <select [(ngModel)]="selectedStatus"
+                aria-label="New ticket status">
                 <option [ngValue]="TicketStatus.New">New</option>
                 <option [ngValue]="TicketStatus.InProgress">In Progress</option>
                 <option [ngValue]="TicketStatus.Blocked">Blocked</option>
@@ -538,7 +544,8 @@ import {
                 <option [ngValue]="TicketStatus.Resolved">Resolved</option>
                 <option [ngValue]="TicketStatus.Reopened">Reopened</option>
               </select>
-              <input type="text" [(ngModel)]="statusRemarks" placeholder="Optional remarks..." />
+              <input type="text" [(ngModel)]="statusRemarks"
+                aria-label="Status change remarks" placeholder="Optional remarks..." />
               <button type="button" class="btn btn-primary btn-full" (click)="updateStatus()">
                 Save Status
               </button>
@@ -546,7 +553,8 @@ import {
 
             <div class="card">
               <h3>Update Priority</h3>
-              <select [(ngModel)]="selectedPriority">
+              <select [(ngModel)]="selectedPriority"
+                aria-label="New ticket priority">
                 <option [ngValue]="TicketPriority.Critical">Critical</option>
                 <option [ngValue]="TicketPriority.High">High</option>
                 <option [ngValue]="TicketPriority.Medium">Medium</option>
@@ -555,6 +563,7 @@ import {
               <input
                 type="text"
                 [(ngModel)]="priorityReason"
+                aria-label="Priority change reason"
                 placeholder="Required reason for priority change..."
               />
               <button type="button" class="btn btn-secondary btn-full" (click)="updatePriority()">
@@ -580,6 +589,7 @@ import {
             <input
               type="file"
               multiple
+              aria-label="Choose attachment files"
               [attr.accept]="acceptedExtensionsAttr"
               (change)="onFileSelected($event)"
             />

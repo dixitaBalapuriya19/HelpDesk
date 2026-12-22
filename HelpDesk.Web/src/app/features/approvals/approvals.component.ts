@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AdminService } from '../../core/services/admin.service';
 import { Approval, ApprovalStatus, getApprovalStatusLabel } from '../../core/models/helpdesk.models';
+import { validateDateRange } from '../../core/utils/workflow';
 
 @Component({
   selector: 'app-approvals',
@@ -23,6 +24,39 @@ import { Approval, ApprovalStatus, getApprovalStatusLabel } from '../../core/mod
     }
     @if (error()) {
       <div class="alert alert-error">{{ error() }}</div>
+    }
+
+    <div class="card filter-bar reimbursements-filter">
+      <select [(ngModel)]="statusFilter" (change)="load(1)" aria-label="Filter approvals by status">
+        <option [ngValue]="null">All Statuses</option>
+        <option [ngValue]="ApprovalStatus.Pending">Pending</option>
+        <option [ngValue]="ApprovalStatus.Approved">Approved</option>
+        <option [ngValue]="ApprovalStatus.Rejected">Rejected</option>
+      </select>
+      <label class="filter-date">
+        <span class="meta-text">Requested from</span>
+        <input type="date" [(ngModel)]="requestedFrom" aria-label="Requested from date" />
+      </label>
+      <label class="filter-date">
+        <span class="meta-text">Requested to</span>
+        <input type="date" [(ngModel)]="requestedTo" aria-label="Requested to date" />
+      </label>
+      <label class="filter-date">
+        <span class="meta-text">Decided from</span>
+        <input type="date" [(ngModel)]="decidedFrom" aria-label="Decided from date" />
+      </label>
+      <label class="filter-date">
+        <span class="meta-text">Decided to</span>
+        <input type="date" [(ngModel)]="decidedTo" aria-label="Decided to date" />
+      </label>
+      <div class="filter-actions">
+        <button type="button" class="btn btn-outline" (click)="load(1)">Apply</button>
+        <button type="button" class="btn btn-outline" (click)="clearFilters()">Clear</button>
+      </div>
+    </div>
+
+    @if (filterError()) {
+      <div class="alert alert-error">{{ filterError() }}</div>
     }
 
     @if (pendingRejectConfirm(); as rejectItem) {
@@ -47,7 +81,7 @@ import { Approval, ApprovalStatus, getApprovalStatusLabel } from '../../core/mod
     @if (loading()) {
       <div class="card loading-state">
         <span class="spinner" aria-hidden="true"></span>
-        <span>Loading pending approvals...</span>
+        <span>Loading approval requests...</span>
       </div>
     } @else {
       <div class="card table-card">
@@ -124,8 +158,8 @@ import { Approval, ApprovalStatus, getApprovalStatusLabel } from '../../core/mod
               <tr>
                 <td colspan="6">
                   <div class="empty-state">
-                    <p class="empty-state-title">No pending approval requests</p>
-                    <p class="empty-state-description">All reimbursement and escalation approvals are up to date.</p>
+                    <p class="empty-state-title">No approval requests match these filters</p>
+                    <p class="empty-state-description">Change the status or date filters to see other requests.</p>
                   </div>
                 </td>
               </tr>
@@ -180,14 +214,46 @@ export class ApprovalsComponent implements OnInit {
   remarksMap: Record<string, string> = {};
   approvedAmountMap: Record<string, string | number | null> = {};
 
+  /** Defaults to Pending so the page opens on the decision queue. */
+  statusFilter: ApprovalStatus | null = ApprovalStatus.Pending;
+  requestedFrom = '';
+  requestedTo = '';
+  decidedFrom = '';
+  decidedTo = '';
+  readonly filterError = signal<string | null>(null);
+
   ngOnInit(): void {
     this.load(1);
   }
 
+  clearFilters(): void {
+    this.statusFilter = ApprovalStatus.Pending;
+    this.requestedFrom = '';
+    this.requestedTo = '';
+    this.decidedFrom = '';
+    this.decidedTo = '';
+    this.load(1);
+  }
+
   load(targetPage = this.page()): void {
+    const requestedError = validateDateRange(this.requestedFrom, this.requestedTo);
+    const decidedError = validateDateRange(this.decidedFrom, this.decidedTo);
+    const dateError = requestedError ?? decidedError;
+    if (dateError) {
+      this.filterError.set(dateError);
+      return;
+    }
+    this.filterError.set(null);
+
     this.loading.set(true);
     this.error.set(null);
-    this.adminService.getPendingApprovals(targetPage, this.pageSize).subscribe({
+    this.adminService.getApprovals({
+      page: targetPage,
+      pageSize: this.pageSize,
+      status: this.statusFilter,
+      requested: { from: this.requestedFrom, to: this.requestedTo },
+      decided: { from: this.decidedFrom, to: this.decidedTo }
+    }).subscribe({
       next: (res) => {
         this.approvals.set(res?.items ?? []);
         this.page.set(res?.page ?? targetPage);

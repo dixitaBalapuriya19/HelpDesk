@@ -25,6 +25,12 @@ public interface IApprovalService
         int pageSize = ApprovalQueryParametersDto.DefaultPageSize,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Lists approval requests across all tickets with optional status and date filters (Admin only).</summary>
+    Task<TicketOperationResult<ApprovalHistoryResponseDto>> GetApprovalsAsync(
+        ApprovalListQueryParametersDto queryParameters,
+        Guid currentUserId,
+        CancellationToken cancellationToken = default);
+
     Task<TicketOperationResult<ApprovalResponseDto>> DecideApprovalAsync(
         Guid approvalId,
         ApprovalDecisionRequestDto request,

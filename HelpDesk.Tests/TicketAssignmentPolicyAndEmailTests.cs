@@ -69,7 +69,8 @@ public sealed class TicketAssignmentPolicyAndEmailTests
             db,
             notificationMock.Object,
             emailService,
-            NullLogger<TicketAssignmentService>.Instance);
+            NullLogger<TicketAssignmentService>.Instance,
+            new HelpDesk.Tests.TestHelpers.NoOpAuditService());
     }
 
     private static async Task SeedEligibilityAsync(

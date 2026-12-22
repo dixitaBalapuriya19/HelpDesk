@@ -4,15 +4,19 @@
 
 .app-shell {
   display: flex;
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
   background: var(--bg);
 }
 
 // --------------------------------------------------------------------------
-// Sidebar
+// Sidebar (stationary independent of main content scrolling)
 // --------------------------------------------------------------------------
 .sidebar {
   width: var(--sidebar-width);
+  height: 100%;
+  min-height: 0;
   flex-shrink: 0;
   background: var(--sidebar-bg);
   color: var(--sidebar-text);
@@ -22,11 +26,13 @@
   padding: var(--space-4) var(--space-3);
   transition: width var(--transition-base), transform var(--transition-base);
   z-index: 40;
+  overflow: hidden;
 }
 
 .app-shell.sidebar-collapsed .sidebar {
   width: 72px;
   padding: var(--space-4) var(--space-2);
+  overflow: visible;
 }
 
 .sidebar-header {
@@ -64,8 +70,10 @@
 }
 
 .brand-title {
+  font-family: var(--font-display);
   font-weight: var(--font-bold);
   font-size: var(--text-md);
+  letter-spacing: -0.025em;
   color: var(--text);
   line-height: var(--leading-tight);
 }
@@ -98,7 +106,13 @@
   flex-direction: column;
   gap: var(--space-4);
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.app-shell.sidebar-collapsed .nav-links {
+  overflow: visible;
 }
 
 .nav-section {
@@ -143,6 +157,17 @@
   background: var(--sidebar-active);
   color: var(--color-primary);
   font-weight: var(--font-semibold);
+}
+
+.nav-item.active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 4px;
+  bottom: 4px;
+  width: 2px;
+  border-radius: 0;
+  background: var(--color-primary);
 }
 
 .nav-label {
@@ -227,6 +252,10 @@
 .main-wrapper {
   flex: 1;
   min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
   display: flex;
   flex-direction: column;
 }
@@ -449,11 +478,11 @@
   font-weight: var(--font-semibold);
 }
 
-.dropdown-body {
-  max-height: 320px;
-  overflow-y: auto;
-  padding: var(--space-2);
-}
+  .dropdown-body {
+    max-height: min(360px, calc(100dvh - 160px));
+    overflow-y: auto;
+    padding: var(--space-2);
+  }
 
 .dropdown-footer {
   border-top: var(--border-width) solid var(--border);
@@ -617,12 +646,27 @@
 // Responsive Drawer & Header Adaptation
 // --------------------------------------------------------------------------
 @media (max-width: 900px) {
+  .app-shell {
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+
+  .main-wrapper {
+    height: auto;
+    overflow: visible;
+  }
+
   .sidebar {
     position: fixed;
     inset: 0 auto 0 0;
+    height: 100vh;
+    height: 100dvh;
     width: var(--sidebar-width) !important;
     transform: translateX(-100%);
     padding: var(--space-4) var(--space-3) !important;
+    overflow: hidden;
   }
 
   .app-shell.mobile-open .sidebar {

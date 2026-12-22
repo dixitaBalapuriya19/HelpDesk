@@ -1,9 +1,11 @@
 using System.Security.Claims;
 using HelpDesk.API.Constants;
 using HelpDesk.API.DTOs.Tickets;
+using HelpDesk.API.Options;
 using HelpDesk.API.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 
 using Microsoft.AspNetCore.RateLimiting;
 
@@ -21,14 +23,18 @@ public class TicketsController : ControllerBase
     private readonly ITicketStatusService _ticketStatusService;
     private readonly ITicketPriorityService _ticketPriorityService;
 
+    private readonly IOptions<TicketReminderOptions> _reminderOptions;
+
     public TicketsController(
         ITicketService ticketService,
         ITicketStatusService ticketStatusService,
-        ITicketPriorityService ticketPriorityService)
+        ITicketPriorityService ticketPriorityService,
+        IOptions<TicketReminderOptions> reminderOptions)
     {
         _ticketService = ticketService;
         _ticketStatusService = ticketStatusService;
         _ticketPriorityService = ticketPriorityService;
+        _reminderOptions = reminderOptions;
     }
 
     /// <summary>
@@ -118,7 +124,11 @@ public class TicketsController : ControllerBase
             return Unauthorized(new { message = "Invalid authentication token." });
         }
 
-        var result = await _ticketService.GetAssigneeDashboardSummaryAsync(currentUserId, cancellationToken);
+        var inactiveBeforeUtc = DateTimeOffset.UtcNow.AddHours(-_reminderOptions.Value.AssigneeInactivityHours);
+        var result = await _ticketService.GetAssigneeDashboardSummaryAsync(
+            currentUserId,
+            cancellationToken,
+            inactiveBeforeUtc);
         return result.Succeeded ? Ok(result.Data) : ToErrorResult(result);
     }
 

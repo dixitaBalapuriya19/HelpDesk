@@ -1,19 +1,22 @@
-import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { AdminService } from '../../core/services/admin.service';
 import { AuthService } from '../../core/services/auth.service';
 import { TicketService } from '../../core/services/ticket.service';
 import {
   Ticket,
   TicketPriority,
   TicketStatus,
+  UserAccount,
   getTicketPriorityCssClass,
   getTicketPriorityLabel,
   getTicketStatusCssClass,
   getTicketStatusLabel
 } from '../../core/models/helpdesk.models';
+import { ViewerRole, getTicketAttention, validateDateRange } from '../../core/utils/workflow';
 
 @Component({
   selector: 'app-ticket-list',
@@ -30,15 +33,20 @@ import {
       }
     </div>
 
-    <div class="card filter-bar">
+    <div
+      class="card filter-bar"
+      [class.tickets-filter-admin]="authService.isAdmin()"
+      [class.tickets-filter-compact]="!authService.isAdmin()"
+    >
       <input
+        class="tf-search"
         type="text"
         [(ngModel)]="search"
         (keyup.enter)="loadTickets(1)"
         placeholder="Search by ticket number or title..."
         aria-label="Search tickets by number or title"
       />
-      <select [(ngModel)]="status" (change)="loadTickets(1)" aria-label="Filter by status">
+      <select class="tf-status" [(ngModel)]="status" (change)="loadTickets(1)" aria-label="Filter by status">
         <option [ngValue]="null">All Statuses</option>
         <option [ngValue]="TicketStatus.New">New</option>
         <option [ngValue]="TicketStatus.InProgress">In Progress</option>
@@ -47,15 +55,44 @@ import {
         <option [ngValue]="TicketStatus.Resolved">Resolved</option>
         <option [ngValue]="TicketStatus.Reopened">Reopened</option>
       </select>
-      <select [(ngModel)]="priority" (change)="loadTickets(1)" aria-label="Filter by priority">
+      <select class="tf-priority" [(ngModel)]="priority" (change)="loadTickets(1)" aria-label="Filter by priority">
         <option [ngValue]="null">All Priorities</option>
         <option [ngValue]="TicketPriority.Critical">Critical</option>
         <option [ngValue]="TicketPriority.High">High</option>
         <option [ngValue]="TicketPriority.Medium">Medium</option>
         <option [ngValue]="TicketPriority.Low">Low</option>
       </select>
-      <button type="button" class="btn btn-outline" (click)="loadTickets(1)">Apply</button>
+      @if (authService.isAdmin()) {
+        <select class="tf-requester" [(ngModel)]="requesterId" (change)="loadTickets(1)" aria-label="Filter by requester">
+          <option [ngValue]="null">All Requesters</option>
+          @for (u of requesters(); track u.userId) {
+            <option [ngValue]="u.userId">{{ u.firstName }} {{ u.lastName }}</option>
+          }
+        </select>
+        <select class="tf-assignee" [(ngModel)]="assigneeId" (change)="loadTickets(1)" aria-label="Filter by assignee">
+          <option [ngValue]="null">All Assignees</option>
+          @for (u of assignees(); track u.userId) {
+            <option [ngValue]="u.userId">{{ u.firstName }} {{ u.lastName }}</option>
+          }
+        </select>
+        <label class="filter-date tf-date">
+          <span class="meta-text">Created from</span>
+          <input type="date" [(ngModel)]="createdFrom" aria-label="Created from date" />
+        </label>
+        <label class="filter-date tf-date">
+          <span class="meta-text">Created to</span>
+          <input type="date" [(ngModel)]="createdTo" aria-label="Created to date" />
+        </label>
+      }
+      <div class="filter-actions">
+        <button type="button" class="btn btn-outline" (click)="loadTickets(1)">Apply</button>
+        <button type="button" class="btn btn-outline" (click)="clearFilters()">Clear</button>
+      </div>
     </div>
+
+    @if (filterError()) {
+      <div class="alert alert-error">{{ filterError() }}</div>
+    }
 
     @if (loading()) {
       <div class="card loading-state">
@@ -63,7 +100,10 @@ import {
         <span>Loading tickets...</span>
       </div>
     } @else if (error()) {
-      <div class="alert alert-error">{{ error() }}</div>
+      <div class="alert alert-error">
+        <span>{{ error() }}</span>
+        <button type="button" class="btn btn-outline btn-sm" (click)="loadTickets(page())">Retry</button>
+      </div>
     } @else if (tickets().length === 0) {
       <div class="card empty-state">
         <p class="empty-state-title">No tickets matched your criteria</p>
@@ -79,6 +119,7 @@ import {
               <th>Subcategory</th>
               <th>Priority</th>
               <th>Status</th>
+              <th>Attention</th>
               <th>Assignee</th>
               <th>Created</th>
             </tr>
@@ -102,6 +143,20 @@ import {
                   <span class="pill" [ngClass]="statusCssClass(ticket.status)">
                     {{ statusLabel(ticket.status) }}
                   </span>
+                </td>
+                <td>
+                  @if (attentionFor(ticket); as attention) {
+                    <span
+                      class="pill"
+                      [class.pill-inactive]="attention.tone === 'action'"
+                      [class.pill-internal]="attention.tone === 'waiting'"
+                      [attr.data-attention]="attention.tone"
+                    >
+                      {{ attention.label }}
+                    </span>
+                  } @else {
+                    <span class="meta-text">None</span>
+                  }
                 </td>
                 <td>
                   @if (ticket.assigneeName) {
@@ -145,6 +200,7 @@ import {
 export class TicketListComponent implements OnInit {
   readonly authService = inject(AuthService);
   private readonly ticketService = inject(TicketService);
+  private readonly adminService = inject(AdminService);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -161,12 +217,28 @@ export class TicketListComponent implements OnInit {
   readonly pageSize = 20;
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
+  readonly filterError = signal<string | null>(null);
+  readonly requesters = signal<UserAccount[]>([]);
+  readonly assignees = signal<UserAccount[]>([]);
+
+  /** The role the attention badges are written for. */
+  readonly viewerRole = computed<ViewerRole>(() =>
+    this.authService.isAdmin() ? 'Admin' : this.authService.isAssignee() ? 'Assignee' : 'Requester'
+  );
 
   search = '';
   status: TicketStatus | null = null;
   priority: TicketPriority | null = null;
+  requesterId: string | null = null;
+  assigneeId: string | null = null;
+  createdFrom = '';
+  createdTo = '';
 
   ngOnInit(): void {
+    if (this.authService.isAdmin()) {
+      this.loadUserOptions();
+    }
+
     if (this.route.queryParamMap) {
       this.route.queryParamMap
         .pipe(takeUntilDestroyed(this.destroyRef))
@@ -180,7 +252,29 @@ export class TicketListComponent implements OnInit {
     }
   }
 
+  attentionFor(ticket: Ticket) {
+    return getTicketAttention(ticket, this.viewerRole());
+  }
+
+  clearFilters(): void {
+    this.search = '';
+    this.status = null;
+    this.priority = null;
+    this.requesterId = null;
+    this.assigneeId = null;
+    this.createdFrom = '';
+    this.createdTo = '';
+    this.loadTickets(1);
+  }
+
   loadTickets(targetPage: number): void {
+    const dateError = validateDateRange(this.createdFrom, this.createdTo);
+    if (dateError) {
+      this.filterError.set(dateError);
+      return;
+    }
+    this.filterError.set(null);
+
     this.loading.set(true);
     this.error.set(null);
     this.page.set(targetPage);
@@ -190,6 +284,10 @@ export class TicketListComponent implements OnInit {
         search: this.search,
         status: this.status,
         priority: this.priority,
+        requesterId: this.authService.isAdmin() ? this.requesterId : null,
+        assignedToId: this.authService.isAdmin() ? this.assigneeId : null,
+        createdFrom: this.authService.isAdmin() ? this.createdFrom : null,
+        createdTo: this.authService.isAdmin() ? this.createdTo : null,
         page: targetPage,
         pageSize: this.pageSize
       })
@@ -204,5 +302,17 @@ export class TicketListComponent implements OnInit {
           this.loading.set(false);
         }
       });
+  }
+
+  private loadUserOptions(): void {
+    // Dropdown options are a convenience; if they fail the list still works with the other filters.
+    this.adminService.getUsersPaged({ role: 'Requester', pageSize: 100, isActive: true }).subscribe({
+      next: (res) => this.requesters.set(res.items ?? []),
+      error: () => this.requesters.set([])
+    });
+    this.adminService.getUsersPaged({ role: 'Assignee', pageSize: 100, isActive: true }).subscribe({
+      next: (res) => this.assignees.set(res.items ?? []),
+      error: () => this.assignees.set([])
+    });
   }
 }

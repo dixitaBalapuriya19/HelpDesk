@@ -6,6 +6,7 @@ using System.Text.Json;
 using HelpDesk.API.Constants;
 using HelpDesk.API.Data;
 using HelpDesk.API.DTOs.Ai;
+using HelpDesk.API.DTOs.Audit;
 using HelpDesk.API.DTOs.Assignments;
 using HelpDesk.API.DTOs.Auth;
 using HelpDesk.API.DTOs.TicketComments;
@@ -32,7 +33,7 @@ public sealed class Phase103C3IntegratedHttpSmokeTests : IAsyncLifetime
     private const string TestJwtKey = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=";
     private readonly ITestOutputHelper _output;
     private readonly string _connectionString =
-        $"Server=localhost;Database=HelpDesk_Smoke_{Guid.NewGuid():N};Trusted_Connection=True;TrustServerCertificate=True;";
+        HelpDesk.Tests.TestHelpers.SqlTestConnection.Create($"HelpDesk_Smoke_{Guid.NewGuid():N}");
     private readonly string _attachmentRoot =
         Path.Combine(Path.GetTempPath(), $"hd-smoke-{Guid.NewGuid():N}");
 
@@ -211,6 +212,109 @@ public sealed class Phase103C3IntegratedHttpSmokeTests : IAsyncLifetime
             req.Content = JsonContent.Create(body);
         }
         return req;
+    }
+
+    [Fact]
+    public async Task Http_ApiResponses_CarryAContentSecurityPolicy()
+    {
+        var resp = await _client.GetAsync("/api/tickets");
+
+        Assert.True(resp.Headers.TryGetValues("Content-Security-Policy", out var values));
+        var policy = string.Join(";", values);
+        Assert.Contains("default-src 'none'", policy);
+        Assert.Contains("frame-ancestors 'none'", policy);
+    }
+
+    [Fact]
+    public async Task Http_TemporaryPassword_BlocksEverythingUntilPasswordIsChanged()
+    {
+        var (userId, email, password) = await SeedAccountAsync("forced-change@example.com", AppRoles.Requester);
+
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<HelpDeskDbContext>();
+            var user = await db.Users.FirstAsync(u => u.Id == userId);
+            user.MustChangePassword = true;
+            await db.SaveChangesAsync();
+        }
+
+        var (oldToken, _) = await LoginAsync(email, password);
+
+        // Blocked everywhere except password change, profile and sign-out.
+        var blocked = await _client.SendAsync(Authorized(HttpMethod.Get, "/api/tickets", oldToken));
+        Assert.Equal(HttpStatusCode.Forbidden, blocked.StatusCode);
+        var blockedBody = await blocked.Content.ReadAsStringAsync();
+        Assert.Contains("PASSWORD_CHANGE_REQUIRED", blockedBody);
+
+        var me = await _client.SendAsync(Authorized(HttpMethod.Get, "/api/auth/me", oldToken));
+        Assert.Equal(HttpStatusCode.OK, me.StatusCode);
+        var profile = await me.Content.ReadFromJsonAsync<CurrentUserDto>();
+        Assert.True(profile!.MustChangePassword);
+
+        var wrongCurrent = await _client.SendAsync(Authorized(HttpMethod.Post, "/api/auth/change-password", oldToken,
+            new { currentPassword = "Wrong!Password999", newPassword = "Brand!New2026x" }));
+        Assert.Equal(HttpStatusCode.BadRequest, wrongCurrent.StatusCode);
+
+        var changed = await _client.SendAsync(Authorized(HttpMethod.Post, "/api/auth/change-password", oldToken,
+            new { currentPassword = password, newPassword = "Brand!New2026x" }));
+        Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+        var newAuth = await changed.Content.ReadFromJsonAsync<AuthResponseDto>();
+        Assert.NotNull(newAuth);
+        Assert.False(newAuth!.User.MustChangePassword);
+
+        var allowed = await _client.SendAsync(Authorized(HttpMethod.Get, "/api/tickets", newAuth.AccessToken));
+        Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
+
+        // Changing the password signs out the old session.
+        var oldAfterChange = await _client.SendAsync(Authorized(HttpMethod.Get, "/api/auth/me", oldToken));
+        Assert.Equal(HttpStatusCode.Unauthorized, oldAfterChange.StatusCode);
+    }
+
+    [Fact]
+    public async Task Http_Logout_EndsOnlyThisSession()
+    {
+        var (_, email, password) = await SeedAccountAsync("two-sessions@example.com", AppRoles.Requester);
+        var (laptop, _) = await LoginAsync(email, password);
+        var (phone, _) = await LoginAsync(email, password);
+
+        var logout = await _client.SendAsync(Authorized(HttpMethod.Post, "/api/auth/logout", laptop));
+        Assert.Equal(HttpStatusCode.OK, logout.StatusCode);
+
+        var laptopAfter = await _client.SendAsync(Authorized(HttpMethod.Get, "/api/auth/me", laptop));
+        Assert.Equal(HttpStatusCode.Unauthorized, laptopAfter.StatusCode);
+
+        var phoneAfter = await _client.SendAsync(Authorized(HttpMethod.Get, "/api/auth/me", phone));
+        Assert.Equal(HttpStatusCode.OK, phoneAfter.StatusCode);
+    }
+
+    [Fact]
+    public async Task Http_ForgotPassword_ReturnsTheSameResponseForUnknownAndKnownEmails()
+    {
+        await SeedAccountAsync("known-reset@example.com", AppRoles.Requester);
+
+        var unknown = await _client.PostAsJsonAsync("/api/auth/forgot-password", new { email = "ghost@example.com" });
+        var known = await _client.PostAsJsonAsync("/api/auth/forgot-password", new { email = "known-reset@example.com" });
+
+        Assert.Equal(HttpStatusCode.OK, unknown.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, known.StatusCode);
+        Assert.Equal(await unknown.Content.ReadAsStringAsync(), await known.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Http_AuditLog_IsAdminOnly()
+    {
+        var (_, reqEmail, reqPass) = await SeedAccountAsync("audit-req@example.com", AppRoles.Requester);
+        var (_, admEmail, admPass) = await SeedAccountAsync("audit-adm@example.com", AppRoles.Admin);
+        var (reqToken, _) = await LoginAsync(reqEmail, reqPass);
+        var (admToken, _) = await LoginAsync(admEmail, admPass);
+
+        var denied = await _client.SendAsync(Authorized(HttpMethod.Get, "/api/admin/audit", reqToken));
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+
+        var allowed = await _client.SendAsync(Authorized(HttpMethod.Get, "/api/admin/audit", admToken));
+        Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
+        var page = await allowed.Content.ReadFromJsonAsync<AuditLogPageDto>();
+        Assert.NotNull(page);
     }
 
     [Fact]

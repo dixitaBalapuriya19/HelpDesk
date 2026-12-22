@@ -4,6 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ActivatedRouteSnapshot, CanActivateFn, Router, RouterStateSnapshot, UrlTree, provideRouter } from '@angular/router';
 import { routes } from '../../app.routes';
 import { TicketListComponent } from './ticket-list.component';
+import { flushBackgroundRequests } from '../../testing/background-requests';
 
 describe('Create Ticket Access Control — Requester and Admin (Phase 10.1)', () => {
   let httpMock: HttpTestingController;
@@ -19,6 +20,7 @@ describe('Create Ticket Access Control — Requester and Admin (Phase 10.1)', ()
   });
 
   afterEach(() => {
+    flushBackgroundRequests(httpMock);
     httpMock.verify();
     localStorage.clear();
   });

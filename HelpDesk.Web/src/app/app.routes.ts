@@ -2,23 +2,37 @@ import { Routes } from '@angular/router';
 import { authGuard, dashboardRedirectGuard, roleGuard } from './core/guards/auth.guard';
 import { LoginComponent } from './features/auth/login.component';
 import { ShellComponent } from './features/layout/shell.component';
-import { TicketListComponent } from './features/tickets/ticket-list.component';
-import { CreateTicketComponent } from './features/tickets/create-ticket.component';
-import { TicketDetailComponent } from './features/tickets/ticket-detail.component';
-import { ApprovalsComponent } from './features/approvals/approvals.component';
-import { NotificationsComponent } from './features/notifications/notifications.component';
-import { AdminDashboardComponent } from './features/admin/admin-dashboard.component';
-import { AdminUsersComponent } from './features/admin/admin-users.component';
-import { AdminCategoriesComponent } from './features/admin/admin-categories.component';
-import { AdminSubCategoriesComponent } from './features/admin/admin-subcategories.component';
-import { AdminAvailabilityComponent } from './features/admin/admin-availability.component';
-import { AdminAssignmentsComponent } from './features/admin/admin-assignments.component';
-import { AssigneeDashboardComponent } from './features/assignee/assignee-dashboard.component';
-import { RequesterDashboardComponent } from './features/requester/requester-dashboard.component';
-import { KnowledgeAssistantComponent } from './features/assistant/knowledge-assistant.component';
 
+// Feature screens are lazy-loaded so the initial bundle only ships login, shell and guards.
 export const routes: Routes = [
   { path: 'login', component: LoginComponent },
+  {
+    path: 'account/forgot-password',
+    loadComponent: () =>
+      import('./features/auth/forgot-password.component').then((m) => m.ForgotPasswordComponent)
+  },
+  {
+    path: 'account/reset-password',
+    loadComponent: () =>
+      import('./features/auth/reset-password.component').then((m) => m.ResetPasswordComponent)
+  },
+  {
+    path: 'forgot-password',
+    loadComponent: () =>
+      import('./features/auth/forgot-password.component').then((m) => m.ForgotPasswordComponent)
+  },
+  {
+    path: 'reset-password',
+    loadComponent: () =>
+      import('./features/auth/reset-password.component').then((m) => m.ResetPasswordComponent)
+  },
+  {
+    // Outside the shell, so a user with a temporary password sees no navigation.
+    path: 'account/password',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/auth/change-password.component').then((m) => m.ChangePasswordComponent)
+  },
   {
     path: '',
     component: ShellComponent,
@@ -28,65 +42,125 @@ export const routes: Routes = [
         path: '',
         pathMatch: 'full',
         canActivate: [dashboardRedirectGuard],
-        component: RequesterDashboardComponent
+        loadComponent: () =>
+          import('./features/requester/requester-dashboard.component').then(
+            (m) => m.RequesterDashboardComponent
+          )
       },
       {
         path: 'requester/dashboard',
-        component: RequesterDashboardComponent,
-        canActivate: [roleGuard(['Requester'])]
+        canActivate: [roleGuard(['Requester'])],
+        loadComponent: () =>
+          import('./features/requester/requester-dashboard.component').then(
+            (m) => m.RequesterDashboardComponent
+          )
       },
       {
         path: 'assistant',
-        component: KnowledgeAssistantComponent,
-        canActivate: [roleGuard(['Requester'])]
+        canActivate: [roleGuard(['Requester'])],
+        loadComponent: () =>
+          import('./features/assistant/knowledge-assistant.component').then(
+            (m) => m.KnowledgeAssistantComponent
+          )
       },
-      { path: 'tickets', component: TicketListComponent },
+      {
+        path: 'tickets',
+        loadComponent: () =>
+          import('./features/tickets/ticket-list.component').then((m) => m.TicketListComponent)
+      },
       {
         path: 'tickets/new',
-        component: CreateTicketComponent,
-        canActivate: [roleGuard(['Requester', 'Admin'])]
+        canActivate: [roleGuard(['Requester', 'Admin'])],
+        loadComponent: () =>
+          import('./features/tickets/create-ticket.component').then((m) => m.CreateTicketComponent)
       },
-      { path: 'tickets/:id', component: TicketDetailComponent },
-      { path: 'notifications', component: NotificationsComponent },
+      {
+        path: 'tickets/:id',
+        loadComponent: () =>
+          import('./features/tickets/ticket-detail.component').then(
+            (m) => m.TicketDetailComponent
+          )
+      },
+      {
+        path: 'notifications',
+        loadComponent: () =>
+          import('./features/notifications/notifications.component').then(
+            (m) => m.NotificationsComponent
+          )
+      },
       {
         path: 'assignee/dashboard',
-        component: AssigneeDashboardComponent,
-        canActivate: [roleGuard(['Assignee'])]
+        canActivate: [roleGuard(['Assignee'])],
+        loadComponent: () =>
+          import('./features/assignee/assignee-dashboard.component').then(
+            (m) => m.AssigneeDashboardComponent
+          )
       },
       {
         path: 'approvals',
-        component: ApprovalsComponent,
-        canActivate: [roleGuard(['Admin'])]
+        canActivate: [roleGuard(['Admin'])],
+        loadComponent: () =>
+          import('./features/approvals/approvals.component').then((m) => m.ApprovalsComponent)
       },
       {
         path: 'admin',
-        component: AdminDashboardComponent,
-        canActivate: [roleGuard(['Admin'])]
+        canActivate: [roleGuard(['Admin'])],
+        loadComponent: () =>
+          import('./features/admin/admin-dashboard.component').then(
+            (m) => m.AdminDashboardComponent
+          )
+      },
+      {
+        path: 'admin/reimbursements',
+        canActivate: [roleGuard(['Admin'])],
+        loadComponent: () =>
+          import('./features/admin/admin-reimbursements.component').then(
+            (m) => m.AdminReimbursementsComponent
+          )
       },
       {
         path: 'admin/assignments',
-        component: AdminAssignmentsComponent,
-        canActivate: [roleGuard(['Admin'])]
+        canActivate: [roleGuard(['Admin'])],
+        loadComponent: () =>
+          import('./features/admin/admin-assignments.component').then(
+            (m) => m.AdminAssignmentsComponent
+          )
       },
       {
         path: 'admin/availability',
-        component: AdminAvailabilityComponent,
-        canActivate: [roleGuard(['Admin'])]
+        canActivate: [roleGuard(['Admin'])],
+        loadComponent: () =>
+          import('./features/admin/admin-availability.component').then(
+            (m) => m.AdminAvailabilityComponent
+          )
       },
       {
         path: 'admin/users',
-        component: AdminUsersComponent,
-        canActivate: [roleGuard(['Admin'])]
+        canActivate: [roleGuard(['Admin'])],
+        loadComponent: () =>
+          import('./features/admin/admin-users.component').then((m) => m.AdminUsersComponent)
       },
       {
         path: 'admin/categories',
-        component: AdminCategoriesComponent,
-        canActivate: [roleGuard(['Admin'])]
+        canActivate: [roleGuard(['Admin'])],
+        loadComponent: () =>
+          import('./features/admin/admin-categories.component').then(
+            (m) => m.AdminCategoriesComponent
+          )
+      },
+      {
+        path: 'admin/audit',
+        canActivate: [roleGuard(['Admin'])],
+        loadComponent: () =>
+          import('./features/admin/admin-audit.component').then((m) => m.AdminAuditComponent)
       },
       {
         path: 'admin/subcategories',
-        component: AdminSubCategoriesComponent,
-        canActivate: [roleGuard(['Admin'])]
+        canActivate: [roleGuard(['Admin'])],
+        loadComponent: () =>
+          import('./features/admin/admin-subcategories.component').then(
+            (m) => m.AdminSubCategoriesComponent
+          )
       }
     ]
   },

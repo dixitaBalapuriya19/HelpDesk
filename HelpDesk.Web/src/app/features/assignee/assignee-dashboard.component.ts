@@ -105,6 +105,17 @@ interface StatusSegment {
           </div>
           <div class="kpi-value">{{ resolvedCount() }}</div>
         </div>
+
+        <div class="kpi-card" [class.kpi-card-highlight]="staleCount() > 0" data-testid="stale-card">
+          <div class="kpi-card-head">
+            <span class="kpi-label">Awaiting Update</span>
+            <span class="kpi-icon-badge icon icon-sm" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 3" /></svg>
+            </span>
+          </div>
+          <div class="kpi-value">{{ staleCount() }}</div>
+          <p class="meta-text">Open tickets with no update for the reminder window. Reminders are sent automatically.</p>
+        </div>
       </div>
 
       <div class="dashboard-analytics-grid">
@@ -204,27 +215,6 @@ interface StatusSegment {
         </div>
       </div>
 
-      @if (availability(); as av) {
-        <div class="card">
-          <div class="panel-header" style="margin-bottom: 0;">
-            <div>
-              <h3>Availability Summary</h3>
-              <p class="meta-text">
-                {{ av.isAvailable ? 'You are eligible for automatic ticket assignments.' : 'You are currently paused from automatic ticket assignments.' }}
-                @if (av.updatedAtUtc) {
-                  · Updated {{ av.updatedAtUtc | date: 'medium' }}
-                }
-              </p>
-            </div>
-            <div class="inline-actions">
-              <span class="pill" [class.pill-active]="av.isAvailable" [class.pill-inactive]="!av.isAvailable">
-                {{ av.isAvailable ? 'Available' : 'Unavailable' }}
-              </span>
-            </div>
-          </div>
-        </div>
-      }
-
       <div class="card table-card">
         <div class="panel-header">
           <div>
@@ -297,6 +287,7 @@ export class AssigneeDashboardComponent implements OnInit {
 
   readonly totalAssignedCount = computed(() => this.summary()?.totalAssignedCount ?? 0);
   readonly openAssignedCount = computed(() => this.summary()?.openAssignedCount ?? 0);
+  readonly staleCount = computed(() => this.summary()?.staleAssignedCount ?? 0);
   readonly newOrReopenedCount = computed(() => this.summary()?.newOrReopenedCount ?? 0);
   readonly inProgressCount = computed(() => this.summary()?.inProgressCount ?? 0);
   readonly resolvedCount = computed(() => this.summary()?.resolvedCount ?? 0);
@@ -317,12 +308,12 @@ export class AssigneeDashboardComponent implements OnInit {
 
     const circumference = 2 * Math.PI * 44;
     const definitions: { status: TicketStatus; label: string; color: string }[] = [
-      { status: TicketStatus.New, label: 'New', color: '#2563EB' },
-      { status: TicketStatus.InProgress, label: 'In Progress', color: '#D97706' },
-      { status: TicketStatus.WaitingForApproval, label: 'Waiting Approval', color: '#153B66' },
-      { status: TicketStatus.Blocked, label: 'Blocked', color: '#DC2626' },
-      { status: TicketStatus.Reopened, label: 'Reopened', color: '#EA580C' },
-      { status: TicketStatus.Resolved, label: 'Resolved', color: '#16A34A' }
+      { status: TicketStatus.New, label: 'New', color: '#3D6585' },
+      { status: TicketStatus.InProgress, label: 'In Progress', color: '#B7791F' },
+      { status: TicketStatus.WaitingForApproval, label: 'Waiting Approval', color: '#7A5C7E' },
+      { status: TicketStatus.Blocked, label: 'Blocked', color: '#B83A3A' },
+      { status: TicketStatus.Reopened, label: 'Reopened', color: '#C86B43' },
+      { status: TicketStatus.Resolved, label: 'Resolved', color: '#2E7D5B' }
     ];
 
     const countByStatus = new Map<TicketStatus, number>();

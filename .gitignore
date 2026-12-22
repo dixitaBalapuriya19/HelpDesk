@@ -31,6 +31,10 @@ secrets.json
 
 # Test results, coverage, logs & temporary files
 TestResults/
+**/test-results/
+**/playwright-report/
+**/blob-report/
+**/.auth/
 coverage/
 *.trx
 *.coverage

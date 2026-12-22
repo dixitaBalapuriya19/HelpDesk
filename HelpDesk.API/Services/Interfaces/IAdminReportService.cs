@@ -31,4 +31,16 @@ public interface IAdminReportService
         ReportDateRangeQueryDto query,
         Guid currentUserId,
         CancellationToken cancellationToken = default);
+
+    /// <summary>Daily ticket created and resolved counts. Without bounds, covers the last 30 UTC days.</summary>
+    Task<TicketOperationResult<TicketTrendReportDto>> GetTicketTrendsAsync(
+        ReportDateRangeQueryDto query,
+        Guid currentUserId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Reimbursement totals and request-status distribution for reimbursements created in the range.</summary>
+    Task<TicketOperationResult<ReimbursementSummaryReportDto>> GetReimbursementSummaryAsync(
+        ReportDateRangeQueryDto query,
+        Guid currentUserId,
+        CancellationToken cancellationToken = default);
 }

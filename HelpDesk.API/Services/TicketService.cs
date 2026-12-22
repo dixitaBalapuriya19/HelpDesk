@@ -6,6 +6,7 @@ using HelpDesk.API.Data;
 using HelpDesk.API.DTOs.Tickets;
 using HelpDesk.API.Models;
 using HelpDesk.API.Models.Enums;
+using HelpDesk.API.Services.Background;
 using HelpDesk.API.Services.Helpers;
 using HelpDesk.API.Services.Interfaces;
 using Microsoft.Data.SqlClient;
@@ -797,7 +798,8 @@ public sealed class TicketService : ITicketService
     /// <inheritdoc />
     public async Task<TicketOperationResult<AssigneeDashboardSummaryDto>> GetAssigneeDashboardSummaryAsync(
         Guid assigneeUserId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        DateTimeOffset? inactiveBeforeUtc = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -827,6 +829,14 @@ public sealed class TicketService : ITicketService
             })
             .ToListAsync(cancellationToken);
 
+        // Open work the assignee must act on that has gone quiet past the reminder threshold.
+        var staleAssignedCount = inactiveBeforeUtc.HasValue
+            ? await baseQuery.CountAsync(
+                t => TicketReminderProcessor.AssigneeActionStatuses.Contains(t.Status)
+                     && (t.UpdatedAtUtc ?? t.CreatedAtUtc) <= inactiveBeforeUtc.Value,
+                cancellationToken)
+            : 0;
+
         var recentAssignedTickets = await baseQuery
             .OrderBy(t =>
                 t.Priority == TicketPriority.Critical ? 1 :
@@ -841,6 +851,7 @@ public sealed class TicketService : ITicketService
         return TicketOperationResult<AssigneeDashboardSummaryDto>.Success(new AssigneeDashboardSummaryDto
         {
             TotalAssignedCount = grouped.Sum(x => x.Count),
+            StaleAssignedCount = staleAssignedCount,
             OpenAssignedCount = grouped.Where(x => x.Status != TicketStatus.Resolved).Sum(x => x.Count),
             NewOrReopenedCount = grouped.Where(x => x.Status is TicketStatus.New or TicketStatus.Reopened).Sum(x => x.Count),
             InProgressCount = grouped.Where(x => x.Status == TicketStatus.InProgress).Sum(x => x.Count),

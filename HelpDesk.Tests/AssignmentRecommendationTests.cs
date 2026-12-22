@@ -363,7 +363,8 @@ public sealed class AssignmentRecommendationTests
             db,
             notificationMock.Object,
             emailMock.Object,
-            NullLogger<TicketAssignmentService>.Instance);
+            NullLogger<TicketAssignmentService>.Instance,
+            new HelpDesk.Tests.TestHelpers.NoOpAuditService());
 
         var assignResult = await assignmentService.AssignTicketManuallyAsync(
             ticket.Id,
@@ -422,7 +423,8 @@ public sealed class AssignmentRecommendationTests
             db,
             notificationMock.Object,
             emailMock.Object,
-            NullLogger<TicketAssignmentService>.Instance);
+            NullLogger<TicketAssignmentService>.Instance,
+            new HelpDesk.Tests.TestHelpers.NoOpAuditService());
 
         var autoRes = await assignmentService.AssignTicketAutomaticallyAsync(ticketForAuto.Id, admin.Id);
         Assert.True(autoRes.Succeeded);

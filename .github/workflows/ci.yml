@@ -1,0 +1,124 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend (build, format, test)
+    runs-on: ubuntu-latest
+    # The SA password comes from the repository secret CI_SQL_SA_PASSWORD (Settings > Secrets and variables > Actions).
+    # It must meet SQL Server's complexity rules and must not contain ';', '=' or quote characters, because it is
+    # embedded in the connection string below. GitHub masks secret values in logs.
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: ${{ secrets.CI_SQL_SA_PASSWORD }}
+        ports:
+          - 1433:1433
+    env:
+      HELPDESK_TEST_SQL_SERVER: "Server=localhost,1433;User Id=sa;Password=${{ secrets.CI_SQL_SA_PASSWORD }};"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Restore tools and packages
+        run: |
+          dotnet tool restore
+          dotnet restore HelpDesk.slnx
+
+      - name: Format check
+        run: dotnet format HelpDesk.slnx --verify-no-changes --no-restore --severity warn
+
+      - name: Build (Release)
+        run: dotnet build HelpDesk.slnx -c Release --no-restore
+
+      - name: Wait for SQL Server
+        run: |
+          for i in $(seq 1 60); do
+            if (echo > /dev/tcp/127.0.0.1/1433) 2>/dev/null; then echo "SQL Server is up"; exit 0; fi
+            sleep 2
+          done
+          echo "SQL Server did not start"; exit 1
+
+      - name: Test with coverage
+        run: >
+          dotnet test HelpDesk.Tests/HelpDesk.Tests.csproj -c Release --no-build
+          --collect:"XPlat Code Coverage" --results-directory ./TestResults
+
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-coverage
+          path: TestResults
+          if-no-files-found: ignore
+
+  frontend:
+    name: Frontend (test, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: HelpDesk.Web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: HelpDesk.Web/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Unit tests
+        run: npx ng test --watch=false
+
+      - name: Production build (enforces bundle budgets)
+        run: npm run build
+
+  security:
+    name: Security (dependencies, secrets)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: NuGet vulnerable packages
+        run: |
+          OUT="$(dotnet list HelpDesk.slnx package --vulnerable --include-transitive)"
+          echo "$OUT"
+          if echo "$OUT" | grep -q "has the following vulnerable packages"; then
+            echo "Vulnerable NuGet packages found."; exit 1
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: npm audit (production dependencies)
+        working-directory: HelpDesk.Web
+        run: |
+          npm ci
+          npm audit --omit=dev --audit-level=high
+
+      - name: Secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

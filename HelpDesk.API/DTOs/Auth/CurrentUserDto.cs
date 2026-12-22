@@ -14,4 +14,7 @@ public sealed class CurrentUserDto
     public string LastName { get; init; } = string.Empty;
 
     public IReadOnlyList<string> Roles { get; init; } = [];
+
+    /// <summary>True when the user must choose a new password before using the rest of the app.</summary>
+    public bool MustChangePassword { get; init; }
 }

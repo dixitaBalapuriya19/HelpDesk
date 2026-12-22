@@ -54,6 +54,13 @@ builder.Services
     .AddSignInManager()
     .AddDefaultTokenProviders();
 
+// Password reset links are valid for 30 minutes only. The token is also single-use: resetting the
+// password rotates the security stamp, which invalidates every outstanding reset token.
+builder.Services.Configure<DataProtectionTokenProviderOptions>(options =>
+{
+    options.TokenLifespan = TimeSpan.FromMinutes(30);
+});
+
 builder.Services
     .AddOptions<JwtOptions>()
     .BindConfiguration(JwtOptions.SectionName)
@@ -142,6 +149,17 @@ builder.Services.AddSingleton<IEmailOutboxSignal>(sp => sp.GetRequiredService<Em
 builder.Services.AddScoped<EmailOutboxProcessor>();
 builder.Services.AddHostedService<EmailOutboxHostedService>();
 builder.Services.AddScoped<IEmailService, EmailService>();
+builder.Services.AddScoped<IPasswordResetMailer, PasswordResetMailer>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<IAuditService, AuditService>();
+builder.Services.AddScoped<IAuditLogQueryService, AuditLogQueryService>();
+// Checked at startup so a bad or missing public URL stops the API before any reset email is built.
+// Required when Email:Enabled is true; an empty value is allowed when email is disabled.
+builder.Services
+    .AddOptions<PublicAppOptions>()
+    .BindConfiguration(PublicAppOptions.SectionName)
+    .ValidateOnStart();
+builder.Services.AddSingleton<IValidateOptions<PublicAppOptions>, PublicAppOptionsValidator>();
 builder.Services.AddScoped<IEmailLogService, EmailLogService>();
 builder.Services.AddHttpClient<IAiProvider, OpenAiCompatibleAiProvider>(client =>
 {
@@ -152,6 +170,12 @@ builder.Services.AddSingleton<AiPriorityRecommendationQueue>();
 builder.Services.AddSingleton<IAiPriorityRecommendationQueue>(sp => sp.GetRequiredService<AiPriorityRecommendationQueue>());
 builder.Services.AddScoped<AiPriorityWorkProcessor>();
 builder.Services.AddHostedService<AiPriorityRecommendationHostedService>();
+builder.Services.AddOptions<TicketReminderOptions>()
+    .BindConfiguration(TicketReminderOptions.SectionName)
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
+builder.Services.AddScoped<TicketReminderProcessor>();
+builder.Services.AddHostedService<TicketReminderHostedService>();
 builder.Services.AddSingleton<IKnowledgeRetrievalService, HelpDeskKnowledgeRetrievalService>();
 builder.Services.AddScoped<IKnowledgeAssistantService, KnowledgeAssistantService>();
 builder.Services.AddScoped<IAssignmentRecommendationService, AssignmentRecommendationService>();
@@ -204,7 +228,7 @@ builder.Services
                 var userState = await dbContext.Users
                     .AsNoTracking()
                     .Where(u => u.Id == userId)
-                    .Select(u => new { u.IsActive, u.SecurityStamp })
+                    .Select(u => new { u.IsActive, u.SecurityStamp, u.MustChangePassword })
                     .FirstOrDefaultAsync(context.HttpContext.RequestAborted);
 
                 if (userState is null ||
@@ -215,6 +239,27 @@ builder.Services
                         Encoding.UTF8.GetBytes(tokenSecurityStamp)))
                 {
                     context.Fail("User account is inactive or token is no longer valid.");
+                    return;
+                }
+
+                // Per-session logout: a token whose jti was explicitly revoked is rejected,
+                // while the user's other sessions (other jti values) remain valid.
+                var tokenIdValue = context.Principal?.FindFirstValue("jti");
+                if (Guid.TryParse(tokenIdValue, out var tokenId) &&
+                    await dbContext.RevokedTokens
+                        .AsNoTracking()
+                        .AnyAsync(t => t.TokenId == tokenId, context.HttpContext.RequestAborted))
+                {
+                    context.Fail("This session has been signed out.");
+                    return;
+                }
+
+                // Lets the middleware below block every endpoint except password change until the
+                // user has chosen a new password. Read from the database on each request so it
+                // takes effect immediately.
+                if (userState.MustChangePassword && context.Principal?.Identity is ClaimsIdentity identity)
+                {
+                    identity.AddClaim(new Claim(CustomClaimTypes.MustChangePassword, "true"));
                 }
             }
         };
@@ -527,6 +572,13 @@ app.Use(async (context, next) =>
         headers.TryAdd("X-Permitted-Cross-Domain-Policies", "none");
         headers.TryAdd("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
 
+        // Content-Security-Policy for API responses (JSON only). Swagger UI needs inline scripts,
+        // so it is excluded; it is only enabled in Development.
+        if (!context.Request.Path.StartsWithSegments("/swagger", StringComparison.OrdinalIgnoreCase))
+        {
+            headers.TryAdd("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'");
+        }
+
         if (context.Request.Path.StartsWithSegments("/api/auth", StringComparison.OrdinalIgnoreCase))
         {
             headers["Cache-Control"] = "no-store";
@@ -542,6 +594,25 @@ app.Use(async (context, next) =>
 app.UseCors(DefaultCorsPolicy);
 
 app.UseAuthentication();
+
+// A user with a temporary password may only change it (plus read their profile and sign out)
+// until the flag is cleared. Everything else returns 403 with a stable error code.
+app.Use(async (context, next) =>
+{
+    if (context.User.Identity?.IsAuthenticated == true &&
+        context.User.HasClaim(CustomClaimTypes.MustChangePassword, "true") &&
+        !PasswordChangeRules.IsExemptPath(context.Request.Path))
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        context.Response.ContentType = "application/json";
+        await context.Response.WriteAsync(
+            """{"code":"PASSWORD_CHANGE_REQUIRED","message":"You must change your temporary password before continuing."}""");
+        return;
+    }
+
+    await next();
+});
+
 app.UseRateLimiter();
 app.UseAuthorization();//Authorization determines whether a user is permitted to access a particular resource.
 

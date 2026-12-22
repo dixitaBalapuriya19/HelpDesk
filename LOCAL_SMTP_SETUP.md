@@ -18,6 +18,7 @@ By default, outbound email delivery in `HelpDesk.API` is **disabled** (`"Email:E
 | `Email:TimeoutMs` | Per-attempt timeout (1000–60000 ms) | `10000` |
 | `Email:MaxRetries` | Retry attempts after failure (0–5) | `2` |
 | `Email:RetryDelayMs` | Delay between retries (0–10000 ms) | `500` |
+| `PublicApp:BaseUrl` | Web app origin used in password-reset links; required while `Email:Enabled` is `true` | `http://localhost:4200` |
 
 > Never commit SMTP credentials to `appsettings.json` or `appsettings.Development.json`, and never store them in `SystemSettings`.
 
@@ -59,11 +60,13 @@ dotnet user-secrets set "Email:FromAddress" "noreply@helpdesk.local"
 dotnet user-secrets set "Email:FromName" "HelpDesk Support"
 dotnet user-secrets set "Email:Username" "local-dev-user"
 dotnet user-secrets set "Email:Password" "local-dev-pass"
+dotnet user-secrets set "PublicApp:BaseUrl" "http://localhost:4200"
 ```
 
 Alternatively, pass environment variables in the shell before `dotnet run`:
 ```powershell
 $env:Email__Enabled = "true"
+$env:PublicApp__BaseUrl = "http://localhost:4200"
 $env:Email__Host = "localhost"
 $env:Email__Port = "1025"
 $env:Email__SecureSocketOptions = "None"
