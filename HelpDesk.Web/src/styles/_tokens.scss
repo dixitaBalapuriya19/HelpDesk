@@ -1,14 +1,10 @@
-// ==========================================================================
-// Help Desk — Modern Ledger Design System: Core Tokens
-// "Precision in every request. Clarity in every resolution."
-// Warm editorial serif display paired with Swiss-precision sans & monospace.
-// ==========================================================================
+// Broadsheet Modern: core tokens. Newsreader for headings, Manrope for the interface.
 
 :root {
   // Typography
-  --font-display: 'Fraunces', Georgia, 'Times New Roman', Times, serif;
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+  --font-display: 'Newsreader', Cambria, Georgia, serif;
+  --font-sans: 'Manrope', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', Consolas, ui-monospace, monospace;
 
   --text-xs: 0.75rem;      // 12px
   --text-sm: 0.8125rem;    // 13px
@@ -40,10 +36,10 @@
   --space-10: 2.5rem;   // 40px
 
   // Border Radius — Swiss precision (crisp, restrained)
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 10px;
-  --radius-xl: 12px;
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 2px;
+  --radius-xl: 2px;
   --radius-pill: 9999px;
 
   // Borders
@@ -64,7 +60,7 @@
   --icon-size-lg: 20px;
 
   // Focus & Disabled States
-  --focus-ring: 0 0 0 3px rgba(200, 107, 67, 0.24);
-  --focus-ring-danger: 0 0 0 3px rgba(184, 58, 58, 0.22);
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--color-primary);
+  --focus-ring-danger: 0 0 0 2px var(--bg), 0 0 0 4px var(--danger);
   --disabled-opacity: 0.55;
 }

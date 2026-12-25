@@ -1,5 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { AuthService } from '../../core/services/auth.service';
@@ -7,6 +8,7 @@ import { TicketService } from '../../core/services/ticket.service';
 import {
   AssigneeAvailability,
   AssigneeDashboardSummary,
+  Ticket,
   TicketPriority,
   TicketStatus,
   getTicketPriorityCssClass,
@@ -14,6 +16,8 @@ import {
   getTicketStatusCssClass,
   getTicketStatusLabel
 } from '../../core/models/helpdesk.models';
+import { NEXT_STATUSES } from '../../core/utils/progress';
+import { getTicketAttention } from '../../core/utils/workflow';
 
 interface StatusSegment {
   label: string;
@@ -26,22 +30,25 @@ interface StatusSegment {
 @Component({
   selector: 'app-assignee-dashboard',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink],
   template: `
-    <div class="welcome-banner">
+    <div class="page-header">
       <div>
-        <h1>Welcome back, {{ authService.currentUser()?.firstName || 'Assignee' }}</h1>
-        <p class="subtitle">
-          Monitor your assigned ticket analytics, priority distribution, and active work queue.
-        </p>
+        <h1>{{ headline() }}</h1>
+        <p class="subtitle">{{ openAssignedCount() }} open. {{ staleCount() }} awaiting an update within the reminder window.</p>
       </div>
       <div class="inline-actions">
         @if (availability(); as av) {
-          <span class="pill" [class.pill-active]="av.isAvailable" [class.pill-inactive]="!av.isAvailable">
-            {{ av.isAvailable ? 'Available' : 'Unavailable' }}
-          </span>
+          <label class="btn">
+            <input type="checkbox" [checked]="av.isAvailable" [disabled]="availabilitySaving()" (change)="setAvailability($event)" />
+            {{ av.isAvailable ? 'Available' : 'Unavailable' }} for assignment
+          </label>
         }
-        <a routerLink="/tickets" class="btn btn-primary">Assigned Queue</a>
+        @if (triageTickets()[0]; as next) {
+          <a [routerLink]="['/tickets', next.id]" class="btn btn-primary">Open next ticket</a>
+        } @else {
+          <a routerLink="/tickets" class="btn btn-primary">Open my queue</a>
+        }
       </div>
     </div>
 
@@ -50,222 +57,141 @@ interface StatusSegment {
     }
 
     @if (loading()) {
-      <div class="card loading-state">
+      <div class="loading-state">
         <span class="spinner" aria-hidden="true"></span>
         <span>Loading your assigned workload...</span>
       </div>
     } @else {
-      <div class="kpi-grid">
-        <div class="kpi-card">
-          <div class="kpi-card-head">
-            <span class="kpi-label">Total Assigned</span>
-            <span class="kpi-icon-badge icon icon-sm" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6" /></svg>
-            </span>
-          </div>
-          <div class="kpi-value">{{ totalAssignedCount() }}</div>
-        </div>
-
-        <div class="kpi-card">
-          <div class="kpi-card-head">
-            <span class="kpi-label">Open Assigned Tickets</span>
-            <span class="kpi-icon-badge icon icon-sm" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 8v4l3 2" /></svg>
-            </span>
-          </div>
-          <div class="kpi-value">{{ openAssignedCount() }}</div>
-        </div>
-
-        <div class="kpi-card">
-          <div class="kpi-card-head">
-            <span class="kpi-label">New / Reopened</span>
-            <span class="kpi-icon-badge icon icon-sm" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 8v8" /><path d="M8 12h8" /></svg>
-            </span>
-          </div>
-          <div class="kpi-value">{{ newOrReopenedCount() }}</div>
-        </div>
-
-        <div class="kpi-card">
-          <div class="kpi-card-head">
-            <span class="kpi-label">In Progress</span>
-            <span class="kpi-icon-badge icon icon-sm" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M12 2v4" /><path d="M12 18v4" /><path d="M2 12h4" /><path d="M18 12h4" /></svg>
-            </span>
-          </div>
-          <div class="kpi-value">{{ inProgressCount() }}</div>
-        </div>
-
-        <div class="kpi-card">
-          <div class="kpi-card-head">
-            <span class="kpi-label">Resolved</span>
-            <span class="kpi-icon-badge icon icon-sm" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" /></svg>
-            </span>
-          </div>
-          <div class="kpi-value">{{ resolvedCount() }}</div>
-        </div>
-
-        <div class="kpi-card" [class.kpi-card-highlight]="staleCount() > 0" data-testid="stale-card">
-          <div class="kpi-card-head">
-            <span class="kpi-label">Awaiting Update</span>
-            <span class="kpi-icon-badge icon icon-sm" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 3" /></svg>
-            </span>
-          </div>
-          <div class="kpi-value">{{ staleCount() }}</div>
-          <p class="meta-text">Open tickets with no update for the reminder window. Reminders are sent automatically.</p>
-        </div>
+      <div class="figures" style="--n: 6">
+        <div class="figure"><b>{{ openAssignedCount() }}</b><span>Open</span></div>
+        <div class="figure"><b>{{ newOrReopenedCount() }}</b><span>New or reopened</span></div>
+        <div class="figure"><b>{{ inProgressCount() }}</b><span>In progress</span></div>
+        <div class="figure" data-testid="stale-card" [class.is-flagged]="staleCount() > 0"><b>{{ staleCount() }}</b><span>Awaiting update</span></div>
+        <div class="figure"><b>{{ resolvedCount() }}</b><span>Resolved</span></div>
+        <div class="figure"><b>{{ totalAssignedCount() }}</b><span>Total assigned</span></div>
       </div>
 
-      <div class="dashboard-analytics-grid">
-        <div class="card">
-          <div class="panel-header">
-            <h3>Assigned Tickets by Status</h3>
-            <span class="meta-text">{{ totalAssignedCount() }} total</span>
+      <section class="block">
+        <div class="section-head">
+          <h2>Triage</h2>
+          <div class="filter-tabs" role="group" aria-label="Filter recent tickets by status">
+            @for (tab of triageTabs; track tab.label) {
+              <button type="button" [attr.aria-pressed]="triageStatus() === tab.status" (click)="triageStatus.set(tab.status)">{{ tab.label }}</button>
+            }
+          </div>
+        </div>
+        @if (quickMessage()) {
+          <div class="alert alert-success" role="status">{{ quickMessage() }}</div>
+        }
+        <div [class.with-quick]="quickTicket()">
+          <div class="table-card">
+            <table>
+              <thead>
+                <tr><th>Ticket</th><th>Subcategory</th><th>Priority</th><th>Status</th><th>Attention</th><th>Requester</th><th>Created</th><th><span class="sr-only">Actions</span></th></tr>
+              </thead>
+              <tbody>
+                @for (t of triageTickets(); track t.id) {
+                  <tr [class.urgent-row]="t.priority === TicketPriority.Critical || t.priority === TicketPriority.High" [class.is-selected]="quickTicket()?.id === t.id">
+                    <td>
+                      <a [routerLink]="['/tickets', t.id]" class="ticket-link">{{ t.ticketNumber }}</a>
+                      <div>{{ t.title }}</div>
+                    </td>
+                    <td data-label="Subcategory">{{ t.subCategoryName }}</td>
+                    <td data-label="Priority"><span class="pill" [ngClass]="priorityCssClass(t.priority)">{{ priorityLabel(t.priority) }}</span></td>
+                    <td data-label="Status"><span class="pill" [ngClass]="statusCssClass(t.status)">{{ statusLabel(t.status) }}</span></td>
+                    <td data-label="Attention">{{ attentionFor(t)?.label ?? 'None' }}</td>
+                    <td data-label="Requester">{{ t.requesterName }}</td>
+                    <td data-label="Created">{{ t.createdAtUtc | date: 'd MMM' }}</td>
+                    <td><button type="button" class="btn btn-sm" (click)="openQuick(t)" [attr.aria-label]="'Quick update ' + t.ticketNumber">Update</button></td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="8">
+                      <div class="empty-state">
+                        <p class="empty-state-title">{{ recentAssigned().length ? 'No recent tickets with this status' : 'Your queue is clear' }}</p>
+                        <p class="empty-state-description">{{ recentAssigned().length ? 'Open your queue to search every ticket.' : 'No tickets are currently assigned to you.' }}</p>
+                      </div>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+            @if (recentAssigned().length) {
+              <p class="meta-text">Your {{ recentAssigned().length }} most recent tickets. <a routerLink="/tickets" class="ticket-link">Open the full queue</a></p>
+            }
           </div>
 
+          @if (quickTicket(); as q) {
+            <aside class="quick-panel" aria-label="Quick update">
+              <div class="section-head">
+                <h2>Quick update</h2>
+                <button type="button" class="btn btn-sm" (click)="quickTicket.set(null)">Close</button>
+              </div>
+              <p class="meta-text"><strong>{{ q.title }}</strong><br />{{ q.requesterName }}. {{ statusLabel(q.status) }}.</p>
+              @if (nextStatuses(q).length) {
+                <div class="field">
+                  <label for="quickStatus">Move to</label>
+                  <select id="quickStatus" [(ngModel)]="quickStatus">
+                    <option [ngValue]="null">Keep {{ statusLabel(q.status) }}</option>
+                    @for (next of nextStatuses(q); track next) {
+                      <option [ngValue]="next">{{ statusLabel(next) }}</option>
+                    }
+                  </select>
+                </div>
+              } @else {
+                <p class="alert alert-info">Status cannot be changed by hand while an approval is pending.</p>
+              }
+              <div class="field">
+                <label for="quickReply">Reply</label>
+                <textarea id="quickReply" rows="4" [(ngModel)]="quickReply" placeholder="Write a reply"></textarea>
+              </div>
+              <label class="checkbox-label"><input type="checkbox" [(ngModel)]="quickInternal" /> Internal note (hidden from requester)</label>
+              @if (quickError()) {
+                <div class="alert alert-error" role="alert">{{ quickError() }}</div>
+              }
+              <div class="inline-actions">
+                <button type="button" class="btn btn-primary" [disabled]="quickSaving() || (quickStatus === null && !quickReply.trim())" (click)="saveQuick(q)">
+                  {{ quickSaving() ? 'Saving...' : 'Save update' }}
+                </button>
+                <a [routerLink]="['/tickets', q.id]" class="ticket-link">Open ticket</a>
+              </div>
+            </aside>
+          }
+        </div>
+      </section>
+
+      <div class="columns even">
+        <section class="block">
+          <div class="section-head"><h2>Open by priority</h2><span class="meta-text">{{ openAssignedCount() }} open</span></div>
+          <ul class="bar-rows">
+            @for (row of priorityRows(); track row.label) {
+              <li class="bar-row">
+                <span>{{ row.label }}</span>
+                <i aria-hidden="true" [style.width.%]="priorityPercent(row.count)"></i>
+                <b>{{ row.count }}</b>
+              </li>
+            }
+          </ul>
+        </section>
+        <section class="block">
+          <div class="section-head"><h2>All assigned, by status</h2><span class="meta-text">{{ totalAssignedCount() }} total</span></div>
           @if (totalAssignedCount() === 0) {
             <div class="empty-state">
               <p class="empty-state-title">No assigned tickets</p>
               <p class="empty-state-description">Status analytics will appear once tickets are assigned to you.</p>
             </div>
           } @else {
-            <div class="donut-chart-wrap">
-              <svg class="donut-svg" viewBox="0 0 120 120" role="img" aria-label="Assigned ticket status chart">
-                <circle class="donut-track" cx="60" cy="60" r="44"></circle>
-                @for (seg of statusSegments(); track seg.label) {
-                  <circle
-                    class="donut-segment"
-                    cx="60"
-                    cy="60"
-                    r="44"
-                    [attr.stroke]="seg.color"
-                    [attr.stroke-dasharray]="seg.dashArray"
-                    [attr.stroke-dashoffset]="seg.dashOffset"
-                    transform="rotate(-90 60 60)"
-                  ></circle>
-                }
-                <text x="60" y="57" text-anchor="middle" class="donut-center-count">{{ totalAssignedCount() }}</text>
-                <text x="60" y="72" text-anchor="middle" class="donut-center-label">Assigned</text>
-              </svg>
-
-              <div class="donut-legend">
-                @for (seg of statusSegments(); track seg.label) {
-                  <div class="donut-legend-item">
-                    <span class="donut-legend-left">
-                      <span class="legend-dot" [style.background]="seg.color"></span>
-                      <span>{{ seg.label }}</span>
-                    </span>
-                    <strong>{{ seg.count }}</strong>
-                  </div>
-                }
-              </div>
-            </div>
+            <ul class="bar-rows">
+              @for (seg of statusSegments(); track seg.label) {
+                <li class="bar-row">
+                  <span>{{ seg.label }}</span>
+                  <i aria-hidden="true" [style.width.%]="(seg.count / totalAssignedCount()) * 100"></i>
+                  <b>{{ seg.count }}</b>
+                </li>
+              }
+            </ul>
           }
-        </div>
-
-        <div class="card">
-          <div class="panel-header">
-            <h3>Open Priority Distribution</h3>
-            <span class="meta-text">{{ openAssignedCount() }} open</span>
-          </div>
-
-          <div class="priority-bars">
-            <div class="priority-bar-row">
-              <div class="priority-bar-header">
-                <span class="pill pill-priority-critical">Critical</span>
-                <strong>{{ priorityCounts().critical }}</strong>
-              </div>
-              <div class="priority-bar-track">
-                <div class="priority-bar-fill priority-bar-critical" [style.width.%]="priorityPercent(priorityCounts().critical)"></div>
-              </div>
-            </div>
-
-            <div class="priority-bar-row">
-              <div class="priority-bar-header">
-                <span class="pill pill-priority-high">High</span>
-                <strong>{{ priorityCounts().high }}</strong>
-              </div>
-              <div class="priority-bar-track">
-                <div class="priority-bar-fill priority-bar-high" [style.width.%]="priorityPercent(priorityCounts().high)"></div>
-              </div>
-            </div>
-
-            <div class="priority-bar-row">
-              <div class="priority-bar-header">
-                <span class="pill pill-priority-medium">Medium</span>
-                <strong>{{ priorityCounts().medium }}</strong>
-              </div>
-              <div class="priority-bar-track">
-                <div class="priority-bar-fill priority-bar-medium" [style.width.%]="priorityPercent(priorityCounts().medium)"></div>
-              </div>
-            </div>
-
-            <div class="priority-bar-row">
-              <div class="priority-bar-header">
-                <span class="pill pill-priority-low">Low</span>
-                <strong>{{ priorityCounts().low }}</strong>
-              </div>
-              <div class="priority-bar-track">
-                <div class="priority-bar-fill priority-bar-low" [style.width.%]="priorityPercent(priorityCounts().low)"></div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="card table-card">
-        <div class="panel-header">
-          <div>
-            <h3>My Work Queue</h3>
-            <p class="meta-text">Prioritized by urgency and most recent update</p>
-          </div>
-          <a routerLink="/tickets" class="ticket-link">Open Full Queue</a>
-        </div>
-        <table>
-          <thead>
-            <tr>
-              <th>Ticket #</th>
-              <th>Subject</th>
-              <th>Requester</th>
-              <th>Priority</th>
-              <th>Status</th>
-              <th>Last Updated</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (t of recentAssigned(); track t.id) {
-              <tr [class.urgent-row]="t.priority === TicketPriority.Critical || t.priority === TicketPriority.High">
-                <td>
-                  <a [routerLink]="['/tickets', t.id]" class="ticket-link">{{ t.ticketNumber }}</a>
-                </td>
-                <td>{{ t.title }}</td>
-                <td>{{ t.requesterName }}</td>
-                <td>
-                  <span class="pill" [ngClass]="priorityCssClass(t.priority)">
-                    {{ priorityLabel(t.priority) }}
-                  </span>
-                </td>
-                <td><span class="pill" [ngClass]="statusCssClass(t.status)">{{ statusLabel(t.status) }}</span></td>
-                <td>{{ (t.updatedAtUtc || t.createdAtUtc) | date: 'mediumDate' }}</td>
-                <td>
-                  <a [routerLink]="['/tickets', t.id]" class="btn btn-outline btn-sm">Work Ticket</a>
-                </td>
-              </tr>
-            } @empty {
-              <tr>
-                <td colspan="7">
-                  <div class="empty-state">
-                    <p class="empty-state-title">Your queue is clear</p>
-                    <p class="empty-state-description">No tickets are currently assigned to you.</p>
-                  </div>
-                </td>
-              </tr>
-            }
-          </tbody>
-        </table>
+        </section>
       </div>
     }
   `
@@ -351,8 +277,110 @@ export class AssigneeDashboardComponent implements OnInit {
     return totalOpen > 0 ? Math.round((count / totalOpen) * 100) : 0;
   }
 
+  readonly triageTabs: { label: string; status: TicketStatus | null }[] = [
+    { label: 'All', status: null },
+    ...[TicketStatus.New, TicketStatus.Reopened, TicketStatus.InProgress, TicketStatus.Blocked, TicketStatus.WaitingForApproval]
+      .map((status) => ({ label: getTicketStatusLabel(status), status }))
+  ];
+  readonly triageStatus = signal<TicketStatus | null>(null);
+  readonly triageTickets = computed(() => {
+    const status = this.triageStatus();
+    return this.recentAssigned().filter((t) => status === null || t.status === status);
+  });
+  readonly headline = computed(() => {
+    const count = this.newOrReopenedCount();
+    return count === 0 ? 'Nothing new on your desk.' : `${count} ${count === 1 ? 'ticket needs' : 'tickets need'} a first move.`;
+  });
+  readonly priorityRows = computed(() => {
+    const p = this.priorityCounts();
+    return [
+      { label: 'Critical', count: p.critical },
+      { label: 'High', count: p.high },
+      { label: 'Medium', count: p.medium },
+      { label: 'Low', count: p.low }
+    ];
+  });
+
+  // Quick update: the existing status and comment endpoints, used from the queue.
+  readonly quickTicket = signal<Ticket | null>(null);
+  readonly quickSaving = signal(false);
+  readonly quickError = signal<string | null>(null);
+  readonly quickMessage = signal<string | null>(null);
+  readonly availabilitySaving = signal(false);
+  quickStatus: TicketStatus | null = null;
+  quickReply = '';
+  quickInternal = false;
+
+  attentionFor(ticket: Ticket) {
+    return getTicketAttention(ticket, 'Assignee');
+  }
+
+  nextStatuses(ticket: Ticket): TicketStatus[] {
+    return NEXT_STATUSES[ticket.status] ?? [];
+  }
+
+  openQuick(ticket: Ticket): void {
+    this.quickTicket.set(ticket);
+    this.quickStatus = null;
+    this.quickReply = '';
+    this.quickInternal = false;
+    this.quickError.set(null);
+    this.quickMessage.set(null);
+  }
+
+  saveQuick(ticket: Ticket): void {
+    const reply = this.quickReply.trim();
+    const status = this.quickStatus;
+    if (this.quickSaving() || (status === null && !reply)) return;
+
+    this.quickSaving.set(true);
+    this.quickError.set(null);
+    const fail = (message: string) => (err: { error?: { message?: string } }) => {
+      this.quickSaving.set(false);
+      this.quickError.set(err?.error?.message ?? message);
+    };
+    const done = (): void => {
+      this.quickSaving.set(false);
+      this.quickTicket.set(null);
+      this.quickMessage.set(`${ticket.ticketNumber} updated.`);
+      this.load(true);
+    };
+    const changeStatus = (): void => {
+      if (status === null) return done();
+      this.ticketService.updateStatus(ticket.id, status).subscribe({ next: done, error: fail('Failed to update status.') });
+    };
+
+    // The reply goes first, so a refused status change never loses what was written.
+    if (!reply) return changeStatus();
+    this.ticketService.addComment(ticket.id, reply, this.quickInternal).subscribe({
+      next: () => {
+        this.quickReply = '';
+        changeStatus();
+      },
+      error: fail('Failed to post the reply.')
+    });
+  }
+
+  setAvailability(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    this.availabilitySaving.set(true);
+    this.ticketService.updateOwnAvailability(input.checked).subscribe({
+      next: () => this.availabilitySaving.set(false),
+      error: (err) => {
+        this.availabilitySaving.set(false);
+        input.checked = !input.checked;
+        this.error.set(err?.error?.message ?? 'Failed to update availability.');
+      }
+    });
+  }
+
   ngOnInit(): void {
-    this.loading.set(true);
+    this.load();
+  }
+
+  /** `quiet` refreshes after a quick update without swapping the page for a spinner. */
+  private load(quiet = false): void {
+    this.loading.set(!quiet);
     this.error.set(null);
 
     forkJoin({

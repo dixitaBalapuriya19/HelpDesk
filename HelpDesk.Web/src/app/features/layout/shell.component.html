@@ -1,426 +1,30 @@
 <div
   class="app-shell"
+  [class.nav-side]="sideNav()"
   [class.sidebar-collapsed]="sidebarCollapsed()"
   [class.mobile-open]="mobileMenuOpen()"
 >
+  <a class="skip-link" href="#main-content" (click)="skipToContent($event)">Skip to content</a>
   <div class="mobile-backdrop" (click)="closeMobileMenu()" aria-hidden="true"></div>
 
-  <aside class="sidebar" aria-label="Main navigation">
-    <div class="sidebar-header">
-      <div class="sidebar-brand">
-        <div class="brand-badge">HD</div>
-        <div class="brand-text">
-          <div class="brand-title">HelpDesk</div>
-          <div class="brand-sub">Finance &amp; Support</div>
-        </div>
-      </div>
-
-      <button
-        type="button"
-        class="icon-btn collapse-btn"
-        (click)="toggleSidebar()"
-        [attr.aria-label]="sidebarCollapsed() ? 'Expand sidebar' : 'Collapse sidebar'"
-        [attr.aria-expanded]="!sidebarCollapsed()"
-        [attr.data-tooltip]="sidebarCollapsed() ? 'Expand sidebar' : 'Collapse sidebar'"
-      >
-        <span class="icon icon-sm" aria-hidden="true">
-          @if (sidebarCollapsed()) {
-            <svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></svg>
-          } @else {
-            <svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" /></svg>
-          }
-        </span>
+  <header class="mast">
+    <div class="mast-top">
+      <button type="button" class="icon-btn mobile-menu-btn" (click)="toggleMobileMenu()" aria-label="Open navigation menu" [attr.aria-expanded]="mobileMenuOpen()">
+        <span class="icon icon-md" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 6h18" /><path d="M3 12h18" /><path d="M3 18h18" /></svg></span>
       </button>
-    </div>
-
-    <nav class="nav-links">
-      @if (authService.isRequester() && !authService.isAdmin() && !authService.isAssignee()) {
-        <div class="nav-section">
-          <div class="nav-section-title">Workspace</div>
-          <a
-            routerLink="/requester/dashboard"
-            routerLinkActive="active"
-            class="nav-item"
-            [attr.data-tooltip]="sidebarCollapsed() ? 'Dashboard' : null"
-            (click)="closeMobileMenu()"
-          >
-            <span class="icon icon-sm" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1" /><rect x="14" y="3" width="7" height="5" rx="1" /><rect x="14" y="12" width="7" height="9" rx="1" /><rect x="3" y="16" width="7" height="5" rx="1" /></svg>
-            </span>
-            <span class="nav-label">Dashboard</span>
-          </a>
-          <a
-            routerLink="/assistant"
-            routerLinkActive="active"
-            class="nav-item"
-            [attr.data-tooltip]="sidebarCollapsed() ? 'AI Assistant' : null"
-            (click)="closeMobileMenu()"
-          >
-            <span class="icon icon-sm" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
-            </span>
-            <span class="nav-label">AI Assistant</span>
-          </a>
-        </div>
-
-        <div class="nav-section">
-          <div class="nav-section-title">My Requests</div>
-          <a
-            routerLink="/tickets"
-            routerLinkActive="active"
-            [routerLinkActiveOptions]="{ exact: true }"
-            class="nav-item"
-            [attr.data-tooltip]="sidebarCollapsed() ? 'My Tickets' : null"
-            (click)="closeMobileMenu()"
-          >
-            <span class="icon icon-sm" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6" /><path d="M8 13h8" /><path d="M8 17h5" /></svg>
-            </span>
-            <span class="nav-label">My Tickets</span>
-          </a>
-          <a
-            routerLink="/tickets/new"
-            routerLinkActive="active"
-            class="nav-item"
-            [attr.data-tooltip]="sidebarCollapsed() ? 'Create Ticket' : null"
-            (click)="closeMobileMenu()"
-          >
-            <span class="icon icon-sm" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 8v8" /><path d="M8 12h8" /></svg>
-            </span>
-            <span class="nav-label">Create Ticket</span>
-          </a>
-        </div>
-      }
-
-      @if (authService.isAssignee() && !authService.isAdmin()) {
-        @if (authService.isRequester()) {
-          <div class="nav-section">
-            <div class="nav-section-title">Workspace</div>
-            <a
-              routerLink="/requester/dashboard"
-              routerLinkActive="active"
-              class="nav-item"
-              [attr.data-tooltip]="sidebarCollapsed() ? 'Requester Dashboard' : null"
-              (click)="closeMobileMenu()"
-            >
-              <span class="icon icon-sm" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1" /><rect x="14" y="3" width="7" height="5" rx="1" /><rect x="14" y="12" width="7" height="9" rx="1" /><rect x="3" y="16" width="7" height="5" rx="1" /></svg>
-              </span>
-              <span class="nav-label">Requester Dashboard</span>
-            </a>
-            <a
-              routerLink="/tickets/new"
-              routerLinkActive="active"
-              class="nav-item"
-              [attr.data-tooltip]="sidebarCollapsed() ? 'Create Ticket' : null"
-              (click)="closeMobileMenu()"
-            >
-              <span class="icon icon-sm" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 8v8" /><path d="M8 12h8" /></svg>
-              </span>
-              <span class="nav-label">Create Ticket</span>
-            </a>
-            <a
-              routerLink="/assistant"
-              routerLinkActive="active"
-              class="nav-item"
-              [attr.data-tooltip]="sidebarCollapsed() ? 'AI Assistant' : null"
-              (click)="closeMobileMenu()"
-            >
-              <span class="icon icon-sm" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
-              </span>
-              <span class="nav-label">AI Assistant</span>
-            </a>
-          </div>
-        }
-
-        <div class="nav-section">
-          <div class="nav-section-title">Ticket Management</div>
-          <a
-            routerLink="/assignee/dashboard"
-            routerLinkActive="active"
-            class="nav-item"
-            [attr.data-tooltip]="sidebarCollapsed() ? 'Dashboard' : null"
-            (click)="closeMobileMenu()"
-          >
-            <span class="icon icon-sm" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1" /><rect x="14" y="3" width="7" height="5" rx="1" /><rect x="14" y="12" width="7" height="9" rx="1" /><rect x="3" y="16" width="7" height="5" rx="1" /></svg>
-            </span>
-            <span class="nav-label">Dashboard</span>
-          </a>
-          <a
-            routerLink="/tickets"
-            routerLinkActive="active"
-            [routerLinkActiveOptions]="{ exact: true }"
-            class="nav-item"
-            [attr.data-tooltip]="sidebarCollapsed() ? 'Assigned Tickets' : null"
-            (click)="closeMobileMenu()"
-          >
-            <span class="icon icon-sm" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" /></svg>
-            </span>
-            <span class="nav-label">Assigned Tickets</span>
-          </a>
-        </div>
-      }
-
-      @if (authService.isAdmin()) {
-        <div class="nav-section">
-          <div class="nav-section-title">Overview</div>
-          <a
-            routerLink="/admin"
-            routerLinkActive="active"
-            [routerLinkActiveOptions]="{ exact: true }"
-            class="nav-item"
-            [attr.data-tooltip]="sidebarCollapsed() ? 'Dashboard' : null"
-            (click)="closeMobileMenu()"
-          >
-            <span class="icon icon-sm" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1" /><rect x="14" y="3" width="7" height="5" rx="1" /><rect x="14" y="12" width="7" height="9" rx="1" /><rect x="3" y="16" width="7" height="5" rx="1" /></svg>
-            </span>
-            <span class="nav-label">Dashboard</span>
-          </a>
-        </div>
-
-        <div class="nav-section">
-          <div class="nav-section-title">Operations</div>
-          <a
-            routerLink="/tickets"
-            routerLinkActive="active"
-            [routerLinkActiveOptions]="{ exact: true }"
-            class="nav-item"
-            [attr.data-tooltip]="sidebarCollapsed() ? 'All Tickets' : null"
-            (click)="closeMobileMenu()"
-          >
-            <span class="icon icon-sm" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6" /><path d="M8 13h8" /><path d="M8 17h5" /></svg>
-            </span>
-            <span class="nav-label">All Tickets</span>
-          </a>
-          <a
-            routerLink="/tickets/new"
-            routerLinkActive="active"
-            class="nav-item"
-            [attr.data-tooltip]="sidebarCollapsed() ? 'Create Ticket' : null"
-            (click)="closeMobileMenu()"
-          >
-            <span class="icon icon-sm" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 8v8" /><path d="M8 12h8" /></svg>
-            </span>
-            <span class="nav-label">Create Ticket</span>
-          </a>
-          <a
-            routerLink="/approvals"
-            routerLinkActive="active"
-            class="nav-item"
-            [attr.data-tooltip]="sidebarCollapsed() ? 'Reimbursement Approvals' : null"
-            (click)="closeMobileMenu()"
-          >
-            <span class="icon icon-sm" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" /></svg>
-            </span>
-            <span class="nav-label">Reimbursement Approvals</span>
-            @if (pendingApprovalCount() > 0) {
-              <span class="badge badge-primary nav-badge">
-                {{ pendingApprovalCount() }}<span class="sr-only"> pending approvals</span>
-              </span>
-            }
-          </a>
-          <a
-            routerLink="/admin/reimbursements"
-            routerLinkActive="active"
-            class="nav-item"
-            [attr.data-tooltip]="sidebarCollapsed() ? 'Reimbursements' : null"
-            (click)="closeMobileMenu()"
-          >
-            <span class="icon icon-sm" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2" /><path d="M2 10h20" /></svg>
-            </span>
-            <span class="nav-label">Reimbursements</span>
-          </a>
-          <a
-            routerLink="/admin/assignments"
-            routerLinkActive="active"
-            class="nav-item"
-            [attr.data-tooltip]="sidebarCollapsed() ? 'Assignments' : null"
-            (click)="closeMobileMenu()"
-          >
-            <span class="icon icon-sm" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="m16 11 2 2 4-4" /></svg>
-            </span>
-            <span class="nav-label">Assignments</span>
-          </a>
-          <a
-            routerLink="/admin/availability"
-            routerLinkActive="active"
-            class="nav-item"
-            [attr.data-tooltip]="sidebarCollapsed() ? 'Assignee Availability' : null"
-            (click)="closeMobileMenu()"
-          >
-            <span class="icon icon-sm" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
-            </span>
-            <span class="nav-label">Assignee Availability</span>
-          </a>
-        </div>
-
-        <div class="nav-section">
-          <div class="nav-section-title">Management</div>
-          <a
-            routerLink="/admin/users"
-            routerLinkActive="active"
-            class="nav-item"
-            [attr.data-tooltip]="sidebarCollapsed() ? 'User Management' : null"
-            (click)="closeMobileMenu()"
-          >
-            <span class="icon icon-sm" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>
-            </span>
-            <span class="nav-label">User Management</span>
-          </a>
-          <a
-            routerLink="/admin/categories"
-            routerLinkActive="active"
-            class="nav-item"
-            [attr.data-tooltip]="sidebarCollapsed() ? 'Categories' : null"
-            (click)="closeMobileMenu()"
-          >
-            <span class="icon icon-sm" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>
-            </span>
-            <span class="nav-label">Categories</span>
-          </a>
-          <a
-            routerLink="/admin/subcategories"
-            routerLinkActive="active"
-            class="nav-item"
-            [attr.data-tooltip]="sidebarCollapsed() ? 'Subcategories' : null"
-            (click)="closeMobileMenu()"
-          >
-            <span class="icon icon-sm" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" /><circle cx="7" cy="7" r="1.5" /></svg>
-            </span>
-            <span class="nav-label">Subcategories</span>
-          </a>
-          <a
-            routerLink="/admin/audit"
-            routerLinkActive="active"
-            class="nav-item"
-            [attr.data-tooltip]="sidebarCollapsed() ? 'Audit log' : null"
-            (click)="closeMobileMenu()"
-          >
-            <span class="icon icon-sm" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /><line x1="8" y1="13" x2="16" y2="13" /><line x1="8" y1="17" x2="16" y2="17" /></svg>
-            </span>
-            <span class="nav-label">Audit log</span>
-          </a>
-        </div>
-      }
-
-      <div class="nav-section">
-        <div class="nav-section-title">Activity</div>
-        <a
-          routerLink="/notifications"
-          routerLinkActive="active"
-          class="nav-item nav-with-badge"
-          [attr.data-tooltip]="sidebarCollapsed() ? 'Notifications' : null"
-          (click)="closeMobileMenu()"
-        >
-          <span class="icon icon-sm" aria-hidden="true">
-            <svg viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.73 21a2 2 0 0 1-3.46 0" /></svg>
-          </span>
-          <span class="nav-label">Notifications</span>
-          @if (notificationService.unreadCount() > 0) {
-            <span class="badge badge-danger nav-badge">{{ notificationService.unreadCount() }}</span>
-          }
-        </a>
-      </div>
-    </nav>
-
-    <div class="sidebar-footer">
-      @if (authService.currentUser(); as user) {
-        <div class="sidebar-user">
-          <div class="user-avatar" aria-hidden="true">{{ userInitials() }}</div>
-          <div class="sidebar-user-meta">
-            <div class="user-name">{{ user.firstName }} {{ user.lastName }}</div>
-            <div class="user-roles">{{ user.roles.join(', ') }}</div>
-          </div>
-        </div>
-      }
-    </div>
-  </aside>
-
-  <div class="main-wrapper">
-    <header class="top-header">
-      <div class="header-left">
-        <button
-          type="button"
-          class="icon-btn mobile-menu-btn"
-          (click)="toggleMobileMenu()"
-          aria-label="Open navigation menu"
-          [attr.aria-expanded]="mobileMenuOpen()"
-        >
-          <span class="icon icon-md" aria-hidden="true">
-            <svg viewBox="0 0 24 24"><path d="M3 6h18" /><path d="M3 12h18" /><path d="M3 18h18" /></svg>
-          </span>
+      @if (sideNav()) {
+        <button type="button" class="icon-btn collapse-btn" (click)="toggleSidebar()" [attr.aria-label]="sidebarCollapsed() ? 'Expand sidebar' : 'Collapse sidebar'" [attr.aria-expanded]="!sidebarCollapsed()">
+          <span class="icon icon-md" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 6h18" /><path d="M3 12h18" /><path d="M3 18h18" /></svg></span>
         </button>
-
-        <div class="header-title-group">
-          @if (pageContext().breadcrumb) {
-            <div class="header-breadcrumb">{{ pageContext().breadcrumb }}</div>
-          }
-          <h2 class="header-title">{{ pageContext().title }}</h2>
-        </div>
-      </div>
+      }
+      <a class="wordmark" routerLink="/">The HelpDesk</a>
+      <span class="edition">Finance &amp; Payroll<br />{{ today | date: 'EEEE d MMMM y' }}</span>
 
       <div class="header-actions" (click)="$event.stopPropagation()">
-        <div class="header-search">
-          <span class="icon icon-sm header-search-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" /></svg>
-          </span>
-          <input
-            type="search"
-            class="header-search-input"
-            placeholder="Search tickets..."
-            aria-label="Search tickets"
-            [value]="searchQuery()"
-            (input)="onSearchInput($event)"
-            (focus)="onSearchFocus()"
-            (keydown.enter)="onSearchEnter()"
-          />
-
-          @if (searchOpen()) {
-            <div class="search-dropdown" role="listbox" aria-label="Search results">
-              @if (searchLoading()) {
-                <div class="loading-state">
-                  <span class="spinner spinner-sm" aria-hidden="true"></span>
-                  <span>Searching tickets...</span>
-                </div>
-              } @else if (searchError()) {
-                <div class="alert alert-error" style="margin: 0;">{{ searchError() }}</div>
-              } @else if (searchResults().length === 0) {
-                <div class="helper-text" style="padding: 10px 12px;">No matching tickets found.</div>
-              } @else {
-                @for (ticket of searchResults(); track ticket.id) {
-                  <button
-                    type="button"
-                    class="search-result-item"
-                    (click)="selectSearchResult(ticket.id)"
-                  >
-                    <div class="search-result-top">
-                      <span>{{ ticket.ticketNumber }}</span>
-                      <span class="pill pill-status">{{ ticket.subCategoryName }}</span>
-                    </div>
-                    <div class="search-result-title">{{ ticket.title }}</div>
-                  </button>
-                }
-              }
-            </div>
-          }
-        </div>
-
+        <div class="mast-search"><ng-container [ngTemplateOutlet]="search" /></div>
+        @if (canCreate()) {
+          <a class="btn btn-primary mast-new" routerLink="/tickets/new">+ New ticket</a>
+        }
         <button
           type="button"
           class="icon-btn"
@@ -509,7 +113,7 @@
           >
             <span class="user-avatar" aria-hidden="true">{{ userInitials() }}</span>
             @if (authService.currentUser(); as user) {
-              <span class="profile-trigger-name">{{ user.firstName }} {{ user.lastName }}</span>
+              <span class="profile-trigger-name">{{ user.firstName }} {{ user.lastName }}<small>{{ user.roles.join(', ') }}</small></span>
             }
             <span class="icon icon-sm icon-muted" aria-hidden="true">
               <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg>
@@ -575,6 +179,10 @@
                 </div>
               }
               <div class="dropdown-body">
+                <button type="button" class="btn btn-ghost profile-action-btn nav-style-btn" role="menuitem" (click)="toggleNavStyle()">
+                  <span class="icon icon-sm" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="1" /><path d="M9 3v18" /></svg></span>
+                  <span>{{ sideNav() ? 'Use masthead navigation' : 'Use side navigation' }}</span>
+                </button>
                 <a
                   routerLink="/account/password"
                   class="btn btn-ghost profile-action-btn"
@@ -602,10 +210,164 @@
           }
         </div>
       </div>
-    </header>
+    </div>
 
-    <main class="main-content">
+    <nav class="sections" aria-label="Sections" (click)="$event.stopPropagation()">
+      @for (group of navGroups(); track group.key) {
+        @if (group.menu) {
+          <div class="section-menu" [class.here]="isGroupActive(group)">
+            <button type="button" class="section-link" (click)="toggleMenu(group.key)" [attr.aria-expanded]="openMenu() === group.key">{{ group.title }}</button>
+            <div class="section-panel" [hidden]="openMenu() !== group.key">
+              @for (item of group.items; track item.path) {
+                <a class="section-link" [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page" (click)="openMenu.set(null)">{{ item.label }}</a>
+              }
+            </div>
+          </div>
+        } @else {
+          <div class="section-group">
+            @if (group.title) { <span class="group-name">{{ group.title }}</span> }
+            @for (item of group.items; track item.path) {
+              <a class="section-link" [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page" [routerLinkActiveOptions]="{ exact: item.exact }">
+                {{ item.label }}
+                @if (item.path === '/approvals' && pendingApprovalCount() > 0) {
+                  <span class="badge badge-primary">{{ pendingApprovalCount() }}<span class="sr-only"> pending approvals</span></span>
+                }
+              </a>
+            }
+          </div>
+        }
+      }
+    </nav>
+  </header>
+
+  <div class="app-body">
+    <aside class="sidebar" aria-label="Main navigation">
+      <div class="drawer-search" (click)="$event.stopPropagation()"><ng-container [ngTemplateOutlet]="search" /></div>
+      <nav class="nav-links">
+        @for (group of navGroups(); track group.key) {
+          <div class="nav-section">
+            @if (group.title) { <div class="nav-section-title">{{ group.title }}</div> }
+            @for (item of group.items; track item.path) {
+              <a class="nav-item" [routerLink]="item.path" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: item.exact }" [attr.data-tooltip]="sidebarCollapsed() ? item.label : null" (click)="closeMobileMenu()">
+                <ng-container [ngTemplateOutlet]="icon" [ngTemplateOutletContext]="{ $implicit: item.path }" />
+                <span class="nav-label">{{ item.label }}</span>
+                @if (item.path === '/approvals' && pendingApprovalCount() > 0) {
+                  <span class="badge badge-primary nav-badge">{{ pendingApprovalCount() }}</span>
+                }
+              </a>
+            }
+          </div>
+        }
+        <div class="nav-section">
+          <a class="nav-item" routerLink="/notifications" routerLinkActive="active" [attr.data-tooltip]="sidebarCollapsed() ? 'Notifications' : null" (click)="closeMobileMenu()">
+            <ng-container [ngTemplateOutlet]="icon" [ngTemplateOutletContext]="{ $implicit: '/notifications' }" />
+            <span class="nav-label">Notifications</span>
+            @if (notificationService.unreadCount() > 0) {
+              <span class="badge badge-danger nav-badge">{{ notificationService.unreadCount() }}</span>
+            }
+          </a>
+        </div>
+      </nav>
+    </aside>
+
+    <main class="main-content" id="main-content" tabindex="-1">
+      @if (crumbs().length > 1) {
+        <nav class="crumbs" aria-label="Breadcrumb">
+          <ol>
+            @for (crumb of crumbs(); track $index) {
+              <li>
+                @if (crumb.path) { <a [routerLink]="crumb.path">{{ crumb.label }}</a> } @else { <span aria-current="page">{{ crumb.label }}</span> }
+              </li>
+            }
+          </ol>
+        </nav>
+      }
       <router-outlet />
     </main>
   </div>
+
+  <nav class="tabbar" aria-label="Quick">
+    @for (item of tabItems(); track item.path) {
+      <a [routerLink]="item.path" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
+        <ng-container [ngTemplateOutlet]="icon" [ngTemplateOutletContext]="{ $implicit: item.path }" />
+        <span>{{ item.short }}</span>
+      </a>
+    }
+    <button type="button" (click)="toggleMobileMenu()">
+      <span class="icon icon-sm" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 6h18" /><path d="M3 12h18" /><path d="M3 18h18" /></svg></span>
+      <span>Index</span>
+    </button>
+  </nav>
 </div>
+
+<ng-template #search>
+        <div class="header-search">
+          <span class="icon icon-sm header-search-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" /></svg>
+          </span>
+          <input
+            type="search"
+            class="header-search-input"
+            placeholder="Search tickets..."
+            aria-label="Search tickets"
+            [value]="searchQuery()"
+            (input)="onSearchInput($event)"
+            (focus)="onSearchFocus()"
+            (keydown.enter)="onSearchEnter()"
+          />
+
+          @if (searchOpen()) {
+            <div class="search-dropdown" role="listbox" aria-label="Search results">
+              @if (searchLoading()) {
+                <div class="loading-state">
+                  <span class="spinner spinner-sm" aria-hidden="true"></span>
+                  <span>Searching tickets...</span>
+                </div>
+              } @else if (searchError()) {
+                <div class="alert alert-error" style="margin: 0;">{{ searchError() }}</div>
+              } @else if (searchResults().length === 0) {
+                <div class="helper-text" style="padding: 10px 12px;">No matching tickets found.</div>
+              } @else {
+                @for (ticket of searchResults(); track ticket.id) {
+                  <button
+                    type="button"
+                    class="search-result-item"
+                    (click)="selectSearchResult(ticket.id)"
+                  >
+                    <div class="search-result-top">
+                      <span>{{ ticket.ticketNumber }}</span>
+                      <span class="pill pill-status">{{ ticket.subCategoryName }}</span>
+                    </div>
+                    <div class="search-result-title">{{ ticket.title }}</div>
+                  </button>
+                }
+              }
+            </div>
+          }
+        </div>
+</ng-template>
+
+<ng-template #icon let-name>
+  <span class="icon icon-sm" aria-hidden="true">
+    <svg viewBox="0 0 24 24">
+      @switch (name) {
+        @case ('/requester/dashboard') { <svg:g><rect x="3" y="3" width="7" height="9" rx="1" /><rect x="14" y="3" width="7" height="5" rx="1" /><rect x="14" y="12" width="7" height="9" rx="1" /><rect x="3" y="16" width="7" height="5" rx="1" /></svg:g> }
+        @case ('/assistant') { <svg:g><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg:g> }
+        @case ('/tickets') { <svg:g><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6" /><path d="M8 13h8" /><path d="M8 17h5" /></svg:g> }
+        @case ('/tickets/new') { <svg:g><circle cx="12" cy="12" r="9" /><path d="M12 8v8" /><path d="M8 12h8" /></svg:g> }
+        @case ('/assignee/dashboard') { <svg:g><rect x="3" y="3" width="7" height="9" rx="1" /><rect x="14" y="3" width="7" height="5" rx="1" /><rect x="14" y="12" width="7" height="9" rx="1" /><rect x="3" y="16" width="7" height="5" rx="1" /></svg:g> }
+        @case ('/admin') { <svg:g><rect x="3" y="3" width="7" height="9" rx="1" /><rect x="14" y="3" width="7" height="5" rx="1" /><rect x="14" y="12" width="7" height="9" rx="1" /><rect x="3" y="16" width="7" height="5" rx="1" /></svg:g> }
+        @case ('/approvals') { <svg:g><path d="M9 11l3 3L22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" /></svg:g> }
+        @case ('/admin/reimbursements') { <svg:g><rect x="2" y="5" width="20" height="14" rx="2" /><path d="M2 10h20" /></svg:g> }
+        @case ('/admin/assignments') { <svg:g><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="m16 11 2 2 4-4" /></svg:g> }
+        @case ('/admin/availability') { <svg:g><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg:g> }
+        @case ('/admin/users') { <svg:g><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg:g> }
+        @case ('/admin/categories') { <svg:g><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg:g> }
+        @case ('/admin/subcategories') { <svg:g><path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" /><circle cx="7" cy="7" r="1.5" /></svg:g> }
+        @case ('/admin/audit') { <svg:g><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /><line x1="8" y1="13" x2="16" y2="13" /><line x1="8" y1="17" x2="16" y2="17" /></svg:g> }
+        @case ('/notifications') { <svg:g><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.73 21a2 2 0 0 1-3.46 0" /></svg:g> }
+        @case ('/account/password') { <svg:g><rect x="3" y="11" width="18" height="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg:g> }
+      }
+    </svg>
+  </span>
+</ng-template>

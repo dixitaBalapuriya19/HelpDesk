@@ -1,0 +1,187 @@
+// Broadsheet page furniture: lead-story titles, section heads, entries with progress, and the ticket article.
+
+// Every screen opens the same way: a flag bar, a serif headline, a deck, and actions beneath a double-weight rule.
+.page-header {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--space-5);
+  padding-bottom: var(--space-5); border-bottom: 2px solid var(--line-strong); margin-bottom: var(--space-6);
+}
+.page-header h1 { font-size: clamp(2.1rem, 4.4vw, 3.5rem); line-height: 1.03; max-width: 20ch; overflow-wrap: anywhere; margin: 0; }
+.page-header h1::before { content: ''; display: block; width: 48px; height: 6px; background: var(--flag); margin-bottom: 14px; }
+.page-header .subtitle { font-size: 0.97rem; margin-top: var(--space-2); max-width: 60ch; }
+.page-header .inline-actions { justify-content: flex-end; }
+
+.section-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-2) var(--space-4); border-bottom: 2px solid var(--line-strong); padding-bottom: var(--space-2); margin-bottom: var(--space-1); }
+.section-head h2 { margin: 0; }
+section.block { margin-bottom: var(--space-8); min-width: 0; }
+
+// Text filters with counts, as in the prototype
+.filter-tabs { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-bottom: var(--space-2); }
+.filter-tabs button { border: 0; border-bottom: 2px solid transparent; background: none; padding: 6px 0; color: var(--muted); font: inherit; font-size: 0.8125rem; cursor: pointer; }
+.filter-tabs button[aria-pressed='true'] { color: var(--text); border-bottom-color: var(--color-primary); font-weight: var(--font-bold); }
+.section-head .filter-tabs { margin: 0; }
+
+// Requester entries: date, story with progress, status
+.entry { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 18px; padding: 18px 0; border-bottom: 1px solid var(--border); color: var(--text); text-decoration: none; }
+.entry:hover { color: var(--text); background: var(--surface); }
+.entry:hover h3 { color: var(--color-primary); }
+.entry h3 { margin: 0 0 2px; font-size: 1.15rem; }
+.entry p { margin: 0; font-size: 0.8125rem; color: var(--muted); }
+.entry-date { font: 0.72rem var(--font-mono); color: var(--muted); }
+.entry-date b { display: block; font: 500 1.7rem/1 var(--font-display); color: var(--color-primary); }
+.entry-story { display: block; min-width: 0; }
+
+.track { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; max-width: 520px; margin-top: 14px; }
+.track span { position: relative; border-top: 4px solid var(--border); padding-top: 6px; font-size: 0.72rem; color: var(--muted); }
+.track span::before { content: ''; position: absolute; left: 0; top: -6px; width: 8px; height: 8px; border-radius: 50%; background: var(--bg); border: 1.5px solid var(--field); }
+.track span.done { border-color: var(--color-primary); }
+.track span.done::before { background: var(--color-primary); border-color: var(--color-primary); }
+.track span.now { color: var(--text); font-weight: var(--font-bold); }
+.track span.now::before { width: 10px; height: 10px; top: -7px; border: 3px solid var(--color-primary); }
+.track span.stop { color: var(--danger); font-weight: var(--font-bold); }
+.track span.stop::before { background: var(--danger); border-color: var(--danger); border-radius: 0; }
+
+// Bar rows used by every distribution chart
+.bar-rows { list-style: none; margin: 0; padding: 0; }
+.bar-row { display: grid; grid-template-columns: minmax(0, 170px) minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 0.8125rem; }
+.bar-row i { display: block; height: 14px; background: var(--chart-1); }
+.bar-row b { font: 500 0.75rem var(--font-mono); text-align: right; white-space: nowrap; }
+
+.kv { display: grid; grid-template-columns: auto 1fr; margin: 0 0 var(--space-4); font-size: 0.844rem; }
+.kv dt, .kv dd { margin: 0; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.kv dt { color: var(--muted); padding-right: var(--space-4); }
+.kv dd { text-align: right; font-weight: var(--font-semibold); font-variant-numeric: tabular-nums; }
+
+// Ticket as an article
+.headline { border-bottom: 2px solid var(--line-strong); padding-bottom: var(--space-5); margin-bottom: var(--space-6); }
+.headline h1 { font-size: clamp(2rem, 3.8vw, 3rem); line-height: 1.06; max-width: 28ch; margin: var(--space-2) 0 0; overflow-wrap: anywhere; }
+.headline .byline { color: var(--muted); margin: var(--space-2) 0 0; }
+.standing { display: flex; flex-wrap: wrap; gap: var(--space-5); align-items: center; margin-top: var(--space-3); }
+.article { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 52px; align-items: start; }
+.article > * { min-width: 0; }
+.article-side .card { display: flex; flex-direction: column; gap: var(--space-3); }
+.article-side .card > h2 { margin: 0; }
+
+// Assignee triage with a side panel
+.with-quick { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 28px; align-items: start; }
+.quick-panel { border: 1px solid var(--line-strong); background: var(--surface); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); position: sticky; top: 12px; }
+.quick-panel h2 { margin: 0; }
+.quick-panel .field { margin: 0; }
+
+// Two-pane queue (approvals, users)
+.queue-layout { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 44px; align-items: start; }
+.queue-layout > * { min-width: 0; }
+tr.is-selected { background: var(--color-primary-soft); }
+
+@media (max-width: 1150px) {
+  .columns, .columns.even, .detail-grid, .article, .with-quick, .queue-layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .figures { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .quick-panel { position: static; margin-top: var(--space-4); }
+}
+
+@media (max-width: 860px) {
+  .page-header { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+  .page-header .inline-actions { justify-content: flex-start; }
+  .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .figure:nth-child(odd) { border-left: 0; }
+  .figure b { font-size: 2.1rem; }
+  .entry { grid-template-columns: 40px minmax(0, 1fr); gap: 12px; }
+  .entry > .pill { grid-column: 2; }
+  .bar-row { grid-template-columns: minmax(0, 120px) minmax(0, 1fr) auto; }
+}
+
+// Admin trend: created solid, resolved dashed
+.trend-chart { overflow: visible; }
+.trend-chart * { vector-effect: non-scaling-stroke; }
+.trend-grid { stroke: var(--border); }
+.trend-created, .trend-resolved { fill: none; stroke-width: 2; }
+.trend-created { stroke: var(--chart-1); }
+.trend-resolved { stroke: var(--chart-2); stroke-dasharray: 5 3; }
+.trend-hit { fill: transparent; }
+.trend-hit:hover { fill: var(--color-primary); fill-opacity: 0.08; }
+.trend-legend { display: flex; justify-content: flex-end; gap: var(--space-4); font-size: var(--text-xs); margin: var(--space-2) 0; }
+.trend-legend span::before { content: ''; display: inline-block; width: 16px; margin-right: 6px; vertical-align: middle; border-top: 2px solid var(--chart-1); }
+.trend-legend .key-resolved::before { border-top: 2px dashed var(--chart-2); }
+.threshold-form { display: flex; gap: var(--space-2); align-items: flex-end; margin-top: var(--space-4); }
+.threshold-form .field { flex: 1; margin: 0; }
+
+// Fact lists (ticket facts, claim, user details): ruled rows instead of a tinted box
+.meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0 var(--space-5); padding: 0; background: none; border: 0; font-size: 0.844rem; }
+.meta-grid > div { padding: 8px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.article-side .meta-grid { grid-template-columns: minmax(0, 1fr); }
+.article-side .meta-grid > div { display: flex; justify-content: space-between; gap: var(--space-3); text-align: right; }
+.article-side .meta-grid strong { color: var(--muted); font-weight: var(--font-normal); text-align: left; }
+.article-side select, .article-side input[type='text'] { width: 100%; }
+.description-text { max-width: 72ch; }
+
+// Correspondence reads as letters
+.article-main .comment-item { max-width: 76ch; }
+.article-main .comment-item p { margin-top: var(--space-1); }
+.comment-meta { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; }
+.comment-meta > span:not(.pill) { font: 0.72rem var(--font-mono); color: var(--muted); }
+
+// Sign-in: the front page of the publication
+.door { min-height: 100vh; min-height: 100dvh; display: grid; grid-template-columns: 1.3fr 1fr; }
+.door-front { padding: 36px clamp(24px, 5vw, 72px); display: flex; flex-direction: column; justify-content: space-between; gap: var(--space-10); border-right: 1px solid var(--border); }
+.door-front h1 { font-size: clamp(2.4rem, 5vw, 4.25rem); line-height: 1.04; max-width: 12ch; margin: 0; }
+.door-front p { color: var(--muted); font-size: 1.05rem; margin-top: var(--space-4); }
+.door-promise { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0; padding: 0; list-style: none; border-top: 2px solid var(--line-strong); }
+.door-promise li { padding: 14px 16px 0 0; font-size: 0.8125rem; color: var(--muted); }
+.door-promise b { display: block; font: 500 1.25rem var(--font-display); color: var(--text); }
+.door-signin { display: grid; place-items: center; background: var(--surface); padding: var(--space-8); }
+.door-form { width: min(340px, 100%); }
+.door-form h2 { font-size: 1.6rem; }
+@media (max-width: 860px) {
+  .door { grid-template-columns: minmax(0, 1fr); }
+  .door-front { border-right: 0; border-bottom: 1px solid var(--border); gap: var(--space-5); padding: 24px 18px; }
+  .door-promise { display: none; }
+}
+
+// History reads as a ruled record; the old round icons are not part of this design.
+.timeline-list { gap: 0; border-left: 0; padding-left: 0; margin-left: 0; }
+.timeline-item { padding: 11px 0; }
+.timeline-item .timeline-icon { display: none; }
+
+.create-ticket-shell, .assistant-shell { max-width: none; }
+.form-card { max-width: none; padding: var(--space-3) 0 0; }
+.side-link { display: flex; flex-direction: column; padding: 10px 0; border-bottom: 1px solid var(--border); color: var(--text); font-size: 0.844rem; font-weight: var(--font-semibold); text-decoration: none; }
+.side-link:hover span:first-child { text-decoration: underline; }
+.assistant-card { padding-inline: 0; }
+.assistant-msg { border-radius: 0; max-width: 100%; align-self: stretch; border: 0; border-bottom: 1px solid var(--border); }
+.assistant-msg-user { background: var(--color-primary-soft); color: var(--text); }
+.assistant-msg-bot { background: transparent; }
+.assistant-chip { border-radius: var(--radius-md); background: var(--surface); border-color: var(--field); }
+.assistant-welcome { background: var(--surface); border-color: var(--border); border-left: 3px solid var(--color-primary); color: var(--text); }
+
+@media (min-width: 1150px) {
+  .figures[style*='--n: 8'], .figures.figures-8 { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+}
+.article-main .comment-internal { margin-bottom: var(--space-3); }
+.article-main .ai-panel { padding-left: var(--space-3); }
+.opening-letter { padding-bottom: var(--space-3); margin-bottom: var(--space-3); border-bottom: 1px solid var(--border); max-width: 76ch; }
+.opening-letter p { margin-top: var(--space-1); }
+.bar-cell { display: flex; align-items: center; gap: var(--space-2); }
+.bar-cell i { height: 8px; background: var(--chart-1); min-width: 2px; }
+.trend-plot { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2); }
+.trend-scale { display: flex; flex-direction: column; justify-content: space-between; text-align: right; font: 0.7rem var(--font-mono); color: var(--muted); }
+.trend-area { fill: var(--chart-1); opacity: 0.08; }
+.trend-table summary { cursor: pointer; font-size: var(--text-xs); color: var(--muted); margin-top: var(--space-2); }
+
+.pill.role-pill { color: var(--color-primary); background: var(--color-primary-soft); border: 0; padding: 2px 7px; }
+
+// Admin breakdowns sit in their own row, so a long list never strands an empty column beside it.
+.breakdowns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 0 var(--space-8); align-items: start; margin-top: var(--space-6); }
+.breakdowns > div { min-width: 0; }
+
+// The trend chart takes up whatever height the Money column needs, so the two columns end together.
+.columns.fill { align-items: stretch; }
+.columns.fill > div:first-child { display: flex; flex-direction: column; }
+.columns.fill [data-testid='ticket-trend'] { flex: 1; display: flex; flex-direction: column; }
+.columns.fill .trend-plot { flex: 1 0 180px; }
+.columns.fill .trend-chart { height: 0; min-height: 100%; }
+.unused-note { margin-top: var(--space-2); line-height: 1.5; }
+
+// Ticket controls sit in one row under the headline, so the side column holds only reference material.
+.ticket-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 0 var(--space-8); align-items: start; margin-bottom: var(--space-5); }
+.ticket-actions:not(:has(> *)) { display: none; }
+.ticket-actions > * { min-width: 0; }
+.ticket-actions select, .ticket-actions input[type='text'] { width: 100%; margin-bottom: var(--space-2); }

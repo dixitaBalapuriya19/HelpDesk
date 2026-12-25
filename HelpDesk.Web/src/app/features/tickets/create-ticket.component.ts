@@ -40,12 +40,13 @@ export interface PendingAttachmentItem {
     <div class="create-ticket-shell">
       <div class="page-header">
         <div>
-          <h1>Create Ticket</h1>
+          <h1>New ticket</h1>
           <p class="subtitle">Priority is automatically initialized from the selected subcategory</p>
         </div>
         <a routerLink="/tickets" class="btn btn-outline">Back to Tickets</a>
       </div>
 
+      <div class="queue-layout">
       <div class="card form-card">
       <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
         @if (authService.isAdmin()) {
@@ -302,6 +303,15 @@ export interface PendingAttachmentItem {
         }
       </form>
     </div>
+
+      <aside class="card" aria-label="Before you submit">
+        <h2>Before you submit</h2>
+        <p class="meta-text">For salary questions, mention the month and amount, and attach the payslip or receipt.</p>
+        @if (!authService.isAdmin()) {
+          <p><a routerLink="/assistant" class="btn">Ask the assistant first</a></p>
+        }
+      </aside>
+      </div>
     </div>
   `
 })

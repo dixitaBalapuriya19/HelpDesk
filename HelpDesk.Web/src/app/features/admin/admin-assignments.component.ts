@@ -94,21 +94,21 @@ interface PendingAssignmentConfirm {
                   <a [routerLink]="['/tickets', t.id]" class="ticket-link">{{ t.ticketNumber }}</a>
                   <div class="meta-text">{{ t.title }}</div>
                 </td>
-                <td>{{ t.subCategoryName }}</td>
-                <td>
+                <td data-label="Subcategory">{{ t.subCategoryName }}</td>
+                <td data-label="Priority">
                   <span class="pill" [ngClass]="priorityCssClass(t.priority)">
                     {{ priorityLabel(t.priority) }}
                   </span>
                 </td>
-                <td><span class="pill" [ngClass]="statusCssClass(t.status)">{{ statusLabel(t.status) }}</span></td>
-                <td>
+                <td data-label="Status"><span class="pill" [ngClass]="statusCssClass(t.status)">{{ statusLabel(t.status) }}</span></td>
+                <td data-label="Current Assignee">
                   @if (t.assigneeName) {
                     <span class="pill pill-active">{{ t.assigneeName }}</span>
                   } @else {
                     <span class="pill">Unassigned</span>
                   }
                 </td>
-                <td>
+                <td data-label="Assign / Reassign">
                   @if (eligibleForSubCategory(t.subCategoryId); as options) {
                     @if (options.length === 0) {
                       <div class="meta-text">

@@ -43,10 +43,10 @@ describe('LoginComponent (Redesign)', () => {
 
     const el = fixture.nativeElement as HTMLElement;
     const text = el.textContent ?? '';
-    expect(text).toContain('Help Desk');
-    expect(text).toContain('Every request deserves');
-    expect(text).toContain('SECURE ACCESS');
-    expect(text).toContain('Welcome back.');
+    expect(text).toContain('The HelpDesk');
+    expect(text).toContain('Payroll questions, answered on the record.');
+    expect(text).toContain('Sign in');
+    expect(text).toContain('Forgot your password?');
     expect(text).not.toContain('Finance & Payroll');
 
     const emailInput = el.querySelector('#email') as HTMLInputElement;

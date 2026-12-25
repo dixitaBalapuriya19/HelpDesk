@@ -93,7 +93,7 @@ describe('ShellComponent regressions (REG-01)', () => {
 
     const context = fixture.componentInstance['resolvePageContext']('/admin/audit');
 
-    expect(context).toEqual({ title: 'Audit Log', breadcrumb: 'Management / Audit Log' });
+    expect(context).toEqual({ title: 'Audit log', breadcrumb: 'Overview / Audit log' });
   });
 
   it('still resolves the admin users page context unchanged', () => {
@@ -104,6 +104,6 @@ describe('ShellComponent regressions (REG-01)', () => {
 
     const context = fixture.componentInstance['resolvePageContext']('/admin/users?page=2');
 
-    expect(context).toEqual({ title: 'User Management', breadcrumb: 'Management / User Management' });
+    expect(context).toEqual({ title: 'Users', breadcrumb: 'Overview / Users' });
   });
 });

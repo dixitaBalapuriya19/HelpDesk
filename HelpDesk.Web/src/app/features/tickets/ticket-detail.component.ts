@@ -35,25 +35,33 @@ import {
   validateAttachmentFile
 } from '../../core/models/helpdesk.models';
 
+import { ProgressTrackComponent } from '../shared/progress-track.component';
+
 @Component({
   selector: 'app-ticket-detail',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, RouterLink, ProgressTrackComponent],
   template: `
-    <div class="page-header">
-      <div>
-        <a routerLink="/tickets" class="back-link">← Back to Tickets</a>
-        @if (ticket(); as t) {
-          <h1>{{ t.ticketNumber }} — {{ t.title }}</h1>
-          <div class="badge-row">
-            <span class="pill" [ngClass]="statusCssClass(t.status)">{{ statusLabel(t.status) }}</span>
-            <span class="pill" [ngClass]="priorityCssClass(t.priority)">
-              {{ priorityLabel(t.priority) }}
-            </span>
-            <span class="meta-text">{{ t.categoryName }} / {{ t.subCategoryName }}</span>
-          </div>
-        }
-      </div>
+    <div class="headline">
+      <a routerLink="/tickets" class="back-link">← Back to tickets</a>
+      @if (ticket(); as t) {
+        <h1>{{ t.title }}</h1>
+        <p class="byline">
+          Filed by {{ t.requesterName }} on {{ t.createdAtUtc | date: 'mediumDate' }}. {{ t.categoryName }} / {{ t.subCategoryName }}.
+          {{ t.assigneeName ? 'Assigned to ' + t.assigneeName + '.' : 'Not yet assigned.' }}
+          <span class="mono">{{ t.ticketNumber }}</span>
+        </p>
+        <div class="standing">
+          <span class="pill" [ngClass]="statusCssClass(t.status)">{{ statusLabel(t.status) }}</span>
+          <span class="pill" [ngClass]="priorityCssClass(t.priority)">{{ priorityLabel(t.priority) }}</span>
+          @if (t.resolvedAtUtc) {
+            <span class="meta-text">Resolved: {{ t.resolvedAtUtc | date: 'medium' }}</span>
+          } @else if (t.updatedAtUtc) {
+            <span class="meta-text">Last Updated: {{ t.updatedAtUtc | date: 'medium' }}</span>
+          }
+        </div>
+        <app-progress-track [ticket]="t" />
+      }
     </div>
 
     @if (loading()) {
@@ -70,305 +78,61 @@ import {
     }
 
     @if (ticket(); as t) {
-      <div class="detail-grid">
-        <div class="detail-main">
-          <div class="card">
-            <h3>Description</h3>
-            <p class="description-text">{{ t.description }}</p>
-            <div class="meta-grid">
-              <div><strong>Requester:</strong> {{ t.requesterName }}</div>
-              <div><strong>Assignee:</strong> {{ t.assigneeName || 'Unassigned' }}</div>
-              <div><strong>Created:</strong> {{ t.createdAtUtc | date: 'medium' }}</div>
-              @if (t.updatedAtUtc) {
-                <div><strong>Last Updated:</strong> {{ t.updatedAtUtc | date: 'medium' }}</div>
-              }
-              @if (t.resolvedAtUtc) {
-                <div><strong>Resolved:</strong> {{ t.resolvedAtUtc | date: 'medium' }}</div>
-              }
-            </div>
-          </div>
-
-          @if (reimbursement(); as r) {
+      <div class="ticket-actions">
+        @if (canReopenAsRequester()) {
             <div class="card">
-              <h3>Expense Reimbursement Details</h3>
-              <div class="meta-grid">
-                <div><strong>Requested Amount:</strong> ₹{{ r.requestedAmount | number: '1.2-2' }}</div>
-                <div><strong>Expense Date:</strong> {{ r.expenseDate | date: 'mediumDate' }}</div>
-                <div><strong>Submitted:</strong> {{ r.createdAtUtc | date: 'medium' }}</div>
-                <div><strong>Configured Threshold:</strong> ₹{{ r.approvalThreshold | number: '1.2-2' }}</div>
-                <div>
-                  <strong>Approval Required:</strong>
-                  {{ r.exceedsApprovalThreshold ? 'Yes (Admin Approval Required)' : 'No (Within Threshold)' }}
-                </div>
-                @if (r.approvedAmount != null) {
-                  <div><strong>Approved Amount:</strong> ₹{{ r.approvedAmount | number: '1.2-2' }}</div>
-                }
-              </div>
-              <div class="reimb-desc-box">{{ r.expenseDescription }}</div>
-
-              @if (ticketApprovals().length > 0) {
-                <hr class="divider" />
-                <h4>Reimbursement Approval Status</h4>
-                @for (ap of ticketApprovals(); track ap.id) {
-                  <div class="comment-item">
-                    <div class="inline-actions">
-                      <span
-                        class="pill"
-                        [class.pill-active]="ap.approvalStatus === ApprovalStatus.Approved"
-                        [class.pill-inactive]="ap.approvalStatus === ApprovalStatus.Rejected"
-                        [class.pill-internal]="ap.approvalStatus === ApprovalStatus.Pending"
-                      >
-                        {{ approvalStatusLabel(ap.approvalStatus) }}
-                      </span>
-                      <span class="meta-text">Requested {{ ap.requestedAtUtc | date: 'medium' }}</span>
-                      @if (ap.decidedAtUtc) {
-                        <span class="meta-text">· Decided {{ ap.decidedAtUtc | date: 'medium' }}</span>
-                      }
-                    </div>
-                    @if (ap.approvalRemarks) {
-                      <p><strong>Remarks:</strong> {{ ap.approvalRemarks }}</p>
-                    }
-                  </div>
-                }
-              } @else if (r.exceedsApprovalThreshold) {
-                <p class="meta-text">Exceeds threshold (₹{{ r.approvalThreshold | number: '1.2-2' }}); awaiting Admin approval request.</p>
-              }
-            </div>
-          } @else if (isExpenseReimbursementTicket()) {
-            <div class="card">
-              <h3>Expense Reimbursement</h3>
-              @if (canSubmitReimbursement()) {
-                <p class="meta-text">
-                  Submit your expense claim details below. Requests above the configured approval threshold require Admin approval.
-                </p>
-                <form [formGroup]="reimbursementForm" (ngSubmit)="submitReimbursement()" novalidate>
-                  <div class="form-grid">
-                    <div class="field">
-                      <label for="reimbAmount">Requested Amount (INR)</label>
-                      <input
-                        id="reimbAmount"
-                        type="number"
-                        step="0.01"
-                        min="0.01"
-                        formControlName="requestedAmount"
-                        placeholder="e.g. 4500.00"
-                      />
-                      @if (reimbursementForm.controls.requestedAmount.touched && reimbursementForm.controls.requestedAmount.invalid) {
-                        <span class="field-error">Enter a valid amount greater than 0 with up to 2 decimal places.</span>
-                      }
-                    </div>
-                    <div class="field">
-                      <label for="reimbDate">Expense Date</label>
-                      <input id="reimbDate" type="date" formControlName="expenseDate" />
-                      @if (reimbursementForm.controls.expenseDate.touched && reimbursementForm.controls.expenseDate.invalid) {
-                        <span class="field-error">Expense date is required.</span>
-                      }
-                    </div>
-                  </div>
-                  <div class="field">
-                    <label for="reimbDesc">Description / Reason</label>
-                    <textarea
-                      id="reimbDesc"
-                      rows="3"
-                      formControlName="expenseDescription"
-                      maxlength="1000"
-                      placeholder="Describe the business expense..."
-                    ></textarea>
-                    @if (reimbursementForm.controls.expenseDescription.touched && reimbursementForm.controls.expenseDescription.invalid) {
-                      <span class="field-error">Description is required (max 1000 characters).</span>
-                    }
-                  </div>
-                  <div class="field">
-                    <label for="reimbFile">Supporting Document (optional)</label>
-                    <input
-                      id="reimbFile"
-                      type="file"
-                      [attr.accept]="acceptedExtensionsAttr"
-                      (change)="onReimbursementFileSelected($event)"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    class="btn btn-primary"
-                    [disabled]="reimbursementSubmitting()"
-                  >
-                    {{ reimbursementSubmitting() ? 'Submitting...' : 'Submit Reimbursement' }}
-                  </button>
-                </form>
-              } @else {
-                <p class="meta-text">No reimbursement details have been submitted for this ticket yet.</p>
-              }
+              <h3>Reopen Resolved Ticket</h3>
+              <p class="meta-text">
+                If your issue is not resolved, reopening returns this ticket to In Progress.
+              </p>
+              <input type="text" [(ngModel)]="reopenRemarks"
+                aria-label="Reason for reopening" placeholder="Reason for reopening..." />
+              <button type="button" class="btn btn-primary btn-full" (click)="reopenTicket()">
+                Reopen Ticket
+              </button>
             </div>
           }
 
           @if (canManageWorkflow()) {
-            <div class="card ai-panel">
-              <div class="panel-header">
-                <h3>AI Assistance</h3>
-                <button type="button" class="btn btn-outline btn-sm" (click)="refreshSummary()">
-                  {{ aiSummary() ? 'Refresh Summary' : 'Generate Summary' }}
-                </button>
-              </div>
+            <div class="card">
+              <h3>Update Status</h3>
+              <select [(ngModel)]="selectedStatus"
+                aria-label="New ticket status">
+                <option [ngValue]="TicketStatus.New">New</option>
+                <option [ngValue]="TicketStatus.InProgress">In Progress</option>
+                <option [ngValue]="TicketStatus.Blocked">Blocked</option>
+                <option [ngValue]="TicketStatus.WaitingForApproval">Waiting For Approval</option>
+                <option [ngValue]="TicketStatus.Resolved">Resolved</option>
+                <option [ngValue]="TicketStatus.Reopened">Reopened</option>
+              </select>
+              <input type="text" [(ngModel)]="statusRemarks"
+                aria-label="Status change remarks" placeholder="Optional remarks..." />
+              <button type="button" class="btn btn-primary btn-full" (click)="updateStatus()">
+                Save Status
+              </button>
+            </div>
 
-              @if (aiRecommendation(); as rec) {
-                <details class="ai-box" open>
-                  <summary>
-                    <span>
-                      Recommended Priority:
-                      <span class="pill" [ngClass]="priorityCssClass(rec.recommendedPriority)">
-                        {{ priorityLabel(rec.recommendedPriority) }}
-                      </span>
-                    </span>
-                    <span class="meta-text">{{ aiReviewLabel(rec.isAccepted) }}</span>
-                  </summary>
-                  <div class="ai-box-body">
-                    <p>{{ rec.explanation }}</p>
-                    @if (rec.isAccepted == null) {
-                      <div class="inline-actions">
-                        <input
-                          type="text"
-                          [(ngModel)]="aiReviewReason"
-                          aria-label="Reason for accepting or dismissing the AI priority recommendation"
-                          placeholder="Reason for accepting or dismissing recommendation..."
-                        />
-                        <button type="button" class="btn btn-primary btn-sm" (click)="acceptAiPriority()">
-                          Accept Priority
-                        </button>
-                        <button type="button" class="btn btn-outline btn-sm" (click)="rejectAiPriority()">
-                          Dismiss
-                        </button>
-                      </div>
-                    }
-                  </div>
-                </details>
-              }
-
-              @if (aiSummary(); as sum) {
-                <details class="ai-box" open>
-                  <summary>
-                    <span>Ticket Summary</span>
-                    <span class="meta-text">
-                      {{ sum.modelName || 'AI' }} · {{ sum.isStale ? 'Stale' : 'Up to date' }}
-                    </span>
-                  </summary>
-                  <div class="ai-box-body">
-                    <p>{{ sum.summaryText }}</p>
-                  </div>
-                </details>
-              }
+            <div class="card">
+              <h3>Update Priority</h3>
+              <select [(ngModel)]="selectedPriority"
+                aria-label="New ticket priority">
+                <option [ngValue]="TicketPriority.Critical">Critical</option>
+                <option [ngValue]="TicketPriority.High">High</option>
+                <option [ngValue]="TicketPriority.Medium">Medium</option>
+                <option [ngValue]="TicketPriority.Low">Low</option>
+              </select>
+              <input
+                type="text"
+                [(ngModel)]="priorityReason"
+                aria-label="Priority change reason"
+                placeholder="Required reason for priority change..."
+              />
+              <button type="button" class="btn btn-secondary btn-full" (click)="updatePriority()">
+                Save Priority
+              </button>
             </div>
           }
 
-          <div class="card">
-            <h3>Comments ({{ commentsTotalCount() }})</h3>
-            <div class="comment-list">
-              @for (c of comments(); track c.id) {
-                <div class="comment-item" [class.comment-internal]="c.isInternal">
-                  <div class="comment-meta">
-                    <strong>{{ c.authorName }}</strong>
-                    <span>{{ c.createdAtUtc | date: 'short' }}</span>
-                    @if (c.isInternal) {
-                      <span class="pill pill-internal">Internal</span>
-                    }
-                  </div>
-                  <p>{{ c.message }}</p>
-                </div>
-              } @empty {
-                <p class="meta-text">No comments yet.</p>
-              }
-            </div>
-
-            @if (commentsTotalPages() > 1) {
-              <div class="pagination">
-                <span>Page {{ commentsPage() }} of {{ commentsTotalPages() }}</span>
-                <div class="pagination-actions">
-                  <button
-                    type="button"
-                    class="btn btn-outline btn-sm"
-                    [disabled]="commentsPage() <= 1"
-                    (click)="loadCommentsPage(commentsPage() - 1)"
-                  >
-                    Previous
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-outline btn-sm"
-                    [disabled]="commentsPage() >= commentsTotalPages()"
-                    (click)="loadCommentsPage(commentsPage() + 1)"
-                  >
-                    Next
-                  </button>
-                </div>
-              </div>
-            }
-
-            <div class="comment-form">
-              <textarea
-                rows="3"
-                [(ngModel)]="newComment"
-                aria-label="Add a comment"
-                placeholder="Write a reply..."
-              ></textarea>
-              <div class="comment-actions">
-                @if (canManageWorkflow()) {
-                  <label class="checkbox-label">
-                    <input type="checkbox" [(ngModel)]="isInternalComment" />
-                    Internal note (hidden from requester)
-                  </label>
-                }
-                <button type="button" class="btn btn-primary" (click)="postComment()">
-                  Post Comment
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div class="card">
-            <h3>Audit History Timeline</h3>
-            @if (historyLoading()) {
-              <p class="meta-text">Loading audit history...</p>
-            } @else if (historyError()) {
-              <div class="alert alert-error">{{ historyError() }}</div>
-            } @else {
-              <div class="timeline-list">
-                @for (ev of auditEvents(); track ev.id) {
-                  <div class="timeline-item" [attr.data-kind]="ev.kind">
-                    <div class="timeline-icon" aria-hidden="true">{{ ev.icon }}</div>
-                    <div class="timeline-content">
-                      <div class="timeline-header">
-                        <strong>{{ ev.title }}</strong>
-                        <span class="meta-text">{{ ev.timestampUtc | date: 'medium' }}</span>
-                      </div>
-                      <div class="meta-text">By: {{ ev.actorName }}</div>
-                      @if (ev.previousValue && ev.newValue) {
-                        <div class="timeline-change">
-                          <span>{{ ev.previousValue }}</span>
-                          <span aria-hidden="true"> → </span>
-                          <strong>{{ ev.newValue }}</strong>
-                        </div>
-                      } @else if (ev.newValue) {
-                        <div class="timeline-change">
-                          <strong>{{ ev.newValue }}</strong>
-                        </div>
-                      } @else if (ev.previousValue) {
-                        <div class="timeline-change">
-                          <span>Removed: {{ ev.previousValue }}</span>
-                        </div>
-                      }
-                      @if (ev.details) {
-                        <div class="meta-text">{{ ev.details }}</div>
-                      }
-                    </div>
-                  </div>
-                } @empty {
-                  <p class="meta-text">No audit history events recorded yet.</p>
-                }
-              </div>
-            }
-          </div>
-        </div>
-
-        <div class="detail-side">
           @if (authService.isAdmin()) {
             <div class="card">
               <h3>Ticket Assignment</h3>
@@ -517,58 +281,325 @@ import {
               </div>
             </div>
           }
+      </div>
 
-          @if (canReopenAsRequester()) {
-            <div class="card">
-              <h3>Reopen Resolved Ticket</h3>
-              <p class="meta-text">
-                If your issue is not resolved, reopening returns this ticket to In Progress.
-              </p>
-              <input type="text" [(ngModel)]="reopenRemarks"
-                aria-label="Reason for reopening" placeholder="Reason for reopening..." />
-              <button type="button" class="btn btn-primary btn-full" (click)="reopenTicket()">
-                Reopen Ticket
-              </button>
+      <div class="article">
+        <div class="article-main">
+          <div class="card">
+            <h3>Correspondence ({{ commentsTotalCount() }})</h3>
+            <div class="opening-letter">
+              <div class="comment-meta"><strong>{{ t.requesterName }}</strong><span>{{ t.createdAtUtc | date: 'short' }}</span></div>
+              <p class="description-text">{{ t.description }}</p>
+            </div>
+            <div class="comment-list">
+              @for (c of comments(); track c.id) {
+                <div class="comment-item" [class.comment-internal]="c.isInternal">
+                  <div class="comment-meta">
+                    <strong>{{ c.authorName }}</strong>
+                    <span>{{ c.createdAtUtc | date: 'short' }}</span>
+                    @if (c.isInternal) {
+                      <span class="pill pill-internal">Internal</span>
+                    }
+                  </div>
+                  <p>{{ c.message }}</p>
+                </div>
+              } @empty {
+                <p class="meta-text">No comments yet.</p>
+              }
+            </div>
+
+            @if (commentsTotalPages() > 1) {
+              <div class="pagination">
+                <span>Page {{ commentsPage() }} of {{ commentsTotalPages() }}</span>
+                <div class="pagination-actions">
+                  <button
+                    type="button"
+                    class="btn btn-outline btn-sm"
+                    [disabled]="commentsPage() <= 1"
+                    (click)="loadCommentsPage(commentsPage() - 1)"
+                  >
+                    Previous
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-outline btn-sm"
+                    [disabled]="commentsPage() >= commentsTotalPages()"
+                    (click)="loadCommentsPage(commentsPage() + 1)"
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            }
+
+            <div class="comment-form">
+              <textarea
+                rows="3"
+                [(ngModel)]="newComment"
+                aria-label="Add a comment"
+                placeholder="Write a reply..."
+              ></textarea>
+              <div class="comment-actions">
+                @if (canManageWorkflow()) {
+                  <label class="checkbox-label">
+                    <input type="checkbox" [(ngModel)]="isInternalComment" />
+                    Internal note (hidden from requester)
+                  </label>
+                }
+                <button type="button" class="btn btn-primary" (click)="postComment()">
+                  Post Comment
+                </button>
+              </div>
+            </div>
+          </div>
+
+          @if (canManageWorkflow()) {
+            <div class="card ai-panel">
+              <div class="panel-header">
+                <h3>AI Assistance</h3>
+                <button type="button" class="btn btn-outline btn-sm" (click)="refreshSummary()">
+                  {{ aiSummary() ? 'Refresh Summary' : 'Generate Summary' }}
+                </button>
+              </div>
+
+              @if (aiRecommendation(); as rec) {
+                <details class="ai-box" open>
+                  <summary>
+                    <span>
+                      Recommended Priority:
+                      <span class="pill" [ngClass]="priorityCssClass(rec.recommendedPriority)">
+                        {{ priorityLabel(rec.recommendedPriority) }}
+                      </span>
+                    </span>
+                    <span class="meta-text">{{ aiReviewLabel(rec.isAccepted) }}</span>
+                  </summary>
+                  <div class="ai-box-body">
+                    <p>{{ rec.explanation }}</p>
+                    @if (rec.isAccepted == null) {
+                      <div class="inline-actions">
+                        <input
+                          type="text"
+                          [(ngModel)]="aiReviewReason"
+                          aria-label="Reason for accepting or dismissing the AI priority recommendation"
+                          placeholder="Reason for accepting or dismissing recommendation..."
+                        />
+                        <button type="button" class="btn btn-primary btn-sm" (click)="acceptAiPriority()">
+                          Accept Priority
+                        </button>
+                        <button type="button" class="btn btn-outline btn-sm" (click)="rejectAiPriority()">
+                          Dismiss
+                        </button>
+                      </div>
+                    }
+                  </div>
+                </details>
+              }
+
+              @if (aiSummary(); as sum) {
+                <details class="ai-box" open>
+                  <summary>
+                    <span>Ticket Summary</span>
+                    <span class="meta-text">
+                      {{ sum.modelName || 'AI' }} · {{ sum.isStale ? 'Stale' : 'Up to date' }}
+                    </span>
+                  </summary>
+                  <div class="ai-box-body">
+                    <p>{{ sum.summaryText }}</p>
+                  </div>
+                </details>
+              }
             </div>
           }
 
-          @if (canManageWorkflow()) {
-            <div class="card">
-              <h3>Update Status</h3>
-              <select [(ngModel)]="selectedStatus"
-                aria-label="New ticket status">
-                <option [ngValue]="TicketStatus.New">New</option>
-                <option [ngValue]="TicketStatus.InProgress">In Progress</option>
-                <option [ngValue]="TicketStatus.Blocked">Blocked</option>
-                <option [ngValue]="TicketStatus.WaitingForApproval">Waiting For Approval</option>
-                <option [ngValue]="TicketStatus.Resolved">Resolved</option>
-                <option [ngValue]="TicketStatus.Reopened">Reopened</option>
-              </select>
-              <input type="text" [(ngModel)]="statusRemarks"
-                aria-label="Status change remarks" placeholder="Optional remarks..." />
-              <button type="button" class="btn btn-primary btn-full" (click)="updateStatus()">
-                Save Status
-              </button>
-            </div>
+          <div class="card">
+            <h3>History</h3>
+            @if (historyLoading()) {
+              <p class="meta-text">Loading audit history...</p>
+            } @else if (historyError()) {
+              <div class="alert alert-error">{{ historyError() }}</div>
+            } @else {
+              <div class="timeline-list">
+                @for (ev of auditEvents(); track ev.id) {
+                  <div class="timeline-item" [attr.data-kind]="ev.kind">
+                    <div class="timeline-icon" aria-hidden="true">{{ ev.icon }}</div>
+                    <div class="timeline-content">
+                      <div class="timeline-header">
+                        <strong>{{ ev.title }}</strong>
+                        <span class="meta-text">{{ ev.timestampUtc | date: 'medium' }}</span>
+                      </div>
+                      <div class="meta-text">By: {{ ev.actorName }}</div>
+                      @if (ev.previousValue && ev.newValue) {
+                        <div class="timeline-change">
+                          <span>{{ ev.previousValue }}</span>
+                          <span aria-hidden="true"> → </span>
+                          <strong>{{ ev.newValue }}</strong>
+                        </div>
+                      } @else if (ev.newValue) {
+                        <div class="timeline-change">
+                          <strong>{{ ev.newValue }}</strong>
+                        </div>
+                      } @else if (ev.previousValue) {
+                        <div class="timeline-change">
+                          <span>Removed: {{ ev.previousValue }}</span>
+                        </div>
+                      }
+                      @if (ev.details) {
+                        <div class="meta-text">{{ ev.details }}</div>
+                      }
+                    </div>
+                  </div>
+                } @empty {
+                  <p class="meta-text">No audit history events recorded yet.</p>
+                }
+              </div>
+            }
+          </div>
+        </div>
 
+        <aside class="article-side">
+        @if (reimbursement(); as r) {
             <div class="card">
-              <h3>Update Priority</h3>
-              <select [(ngModel)]="selectedPriority"
-                aria-label="New ticket priority">
-                <option [ngValue]="TicketPriority.Critical">Critical</option>
-                <option [ngValue]="TicketPriority.High">High</option>
-                <option [ngValue]="TicketPriority.Medium">Medium</option>
-                <option [ngValue]="TicketPriority.Low">Low</option>
-              </select>
-              <input
-                type="text"
-                [(ngModel)]="priorityReason"
-                aria-label="Priority change reason"
-                placeholder="Required reason for priority change..."
-              />
-              <button type="button" class="btn btn-secondary btn-full" (click)="updatePriority()">
-                Save Priority
-              </button>
+              <h3>Expense Reimbursement Details</h3>
+              <div class="meta-grid">
+                <div><strong>Requested Amount:</strong> ₹{{ r.requestedAmount | number: '1.2-2' }}</div>
+                <div><strong>Expense Date:</strong> {{ r.expenseDate | date: 'mediumDate' }}</div>
+                <div><strong>Submitted:</strong> {{ r.createdAtUtc | date: 'medium' }}</div>
+                <div><strong>Configured Threshold:</strong> ₹{{ r.approvalThreshold | number: '1.2-2' }}</div>
+                <div>
+                  <strong>Approval Required:</strong>
+                  {{ r.exceedsApprovalThreshold ? 'Yes (Admin Approval Required)' : 'No (Within Threshold)' }}
+                </div>
+                @if (r.approvedAmount != null) {
+                  <div><strong>Approved Amount:</strong> ₹{{ r.approvedAmount | number: '1.2-2' }}</div>
+                }
+              </div>
+              <div class="reimb-desc-box">{{ r.expenseDescription }}</div>
+
+              @if (ticketApprovals().length > 0) {
+                <hr class="divider" />
+                <h4>Reimbursement Approval Status</h4>
+                @for (ap of ticketApprovals(); track ap.id) {
+                  <div class="comment-item">
+                    <div class="inline-actions">
+                      <span
+                        class="pill"
+                        [class.pill-active]="ap.approvalStatus === ApprovalStatus.Approved"
+                        [class.pill-inactive]="ap.approvalStatus === ApprovalStatus.Rejected"
+                        [class.pill-internal]="ap.approvalStatus === ApprovalStatus.Pending"
+                      >
+                        {{ approvalStatusLabel(ap.approvalStatus) }}
+                      </span>
+                      <span class="meta-text">Requested {{ ap.requestedAtUtc | date: 'medium' }}</span>
+                      @if (ap.decidedAtUtc) {
+                        <span class="meta-text">· Decided {{ ap.decidedAtUtc | date: 'medium' }}</span>
+                      }
+                    </div>
+                    @if (ap.approvalRemarks) {
+                      <p><strong>Remarks:</strong> {{ ap.approvalRemarks }}</p>
+                    }
+                  </div>
+                }
+              } @else if (r.exceedsApprovalThreshold) {
+                <p class="meta-text">Exceeds threshold (₹{{ r.approvalThreshold | number: '1.2-2' }}); awaiting Admin approval request.</p>
+              }
+            </div>
+          } @else if (isExpenseReimbursementTicket()) {
+            <div class="card">
+              <h3>Expense Reimbursement</h3>
+              @if (canSubmitReimbursement()) {
+                <p class="meta-text">
+                  Submit your expense claim details below. Requests above the configured approval threshold require Admin approval.
+                </p>
+                <form [formGroup]="reimbursementForm" (ngSubmit)="submitReimbursement()" novalidate>
+                  <div class="form-grid">
+                    <div class="field">
+                      <label for="reimbAmount">Requested Amount (INR)</label>
+                      <input
+                        id="reimbAmount"
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        formControlName="requestedAmount"
+                        placeholder="e.g. 4500.00"
+                      />
+                      @if (reimbursementForm.controls.requestedAmount.touched && reimbursementForm.controls.requestedAmount.invalid) {
+                        <span class="field-error">Enter a valid amount greater than 0 with up to 2 decimal places.</span>
+                      }
+                    </div>
+                    <div class="field">
+                      <label for="reimbDate">Expense Date</label>
+                      <input id="reimbDate" type="date" formControlName="expenseDate" />
+                      @if (reimbursementForm.controls.expenseDate.touched && reimbursementForm.controls.expenseDate.invalid) {
+                        <span class="field-error">Expense date is required.</span>
+                      }
+                    </div>
+                  </div>
+                  <div class="field">
+                    <label for="reimbDesc">Description / Reason</label>
+                    <textarea
+                      id="reimbDesc"
+                      rows="3"
+                      formControlName="expenseDescription"
+                      maxlength="1000"
+                      placeholder="Describe the business expense..."
+                    ></textarea>
+                    @if (reimbursementForm.controls.expenseDescription.touched && reimbursementForm.controls.expenseDescription.invalid) {
+                      <span class="field-error">Description is required (max 1000 characters).</span>
+                    }
+                  </div>
+                  <div class="field">
+                    <label for="reimbFile">Supporting Document (optional)</label>
+                    <input
+                      id="reimbFile"
+                      type="file"
+                      [attr.accept]="acceptedExtensionsAttr"
+                      (change)="onReimbursementFileSelected($event)"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    class="btn btn-primary"
+                    [disabled]="reimbursementSubmitting()"
+                  >
+                    {{ reimbursementSubmitting() ? 'Submitting...' : 'Submit Reimbursement' }}
+                  </button>
+                </form>
+              } @else {
+                <p class="meta-text">No reimbursement details have been submitted for this ticket yet.</p>
+              }
+            </div>
+          }
+
+          @if (canManageWorkflow() && approvalsLoaded()) {
+            <div class="card approval-request">
+              <h3>Approval</h3>
+              @if (!isExpenseReimbursementTicket()) {
+                @for (ap of ticketApprovals(); track ap.id) {
+                  <p class="meta-text">
+                    {{ approvalStatusLabel(ap.approvalStatus) }}, requested {{ ap.requestedAtUtc | date: 'medium' }}.
+                    @if (ap.approvalRemarks) { Remarks: {{ ap.approvalRemarks }} }
+                  </p>
+                }
+              }
+              @if (approvalBlocker(); as blocker) {
+                <p class="meta-text">{{ blocker }}</p>
+                @if (hasPendingApproval() && authService.isAdmin()) {
+                  <a routerLink="/approvals" class="ticket-link">Open approvals</a>
+                }
+              } @else if (approvalConfirm()) {
+                <p class="meta-text">The ticket will wait for approval, its status cannot be changed until an Admin decides, and Admins are notified.</p>
+                <div class="inline-actions">
+                  <button type="button" class="btn btn-primary" [disabled]="approvalRequesting()" (click)="requestApproval()">
+                    {{ approvalRequesting() ? 'Requesting...' : 'Send request' }}
+                  </button>
+                  <button type="button" class="btn" [disabled]="approvalRequesting()" (click)="approvalConfirm.set(false)">Cancel</button>
+                </div>
+              } @else {
+                @if (reimbursement() && !reimbursement()!.exceedsApprovalThreshold) {
+                  <p class="meta-text">Not required: this claim is within the approval threshold.</p>
+                }
+                <button type="button" class="btn" (click)="approvalConfirm.set(true)">Request approval</button>
+              }
             </div>
           }
 
@@ -594,7 +625,7 @@ import {
               (change)="onFileSelected($event)"
             />
           </div>
-        </div>
+        </aside>
       </div>
     }
   `
@@ -627,6 +658,10 @@ export class TicketDetailComponent implements OnInit {
   readonly attachments = signal<Attachment[]>([]);
   readonly reimbursement = signal<ReimbursementDetail | null>(null);
   readonly ticketApprovals = signal<Approval[]>([]);
+  /** True once the ticket's approval history has arrived, so the request button never guesses. */
+  readonly approvalsLoaded = signal(false);
+  readonly approvalConfirm = signal(false);
+  readonly approvalRequesting = signal(false);
   readonly reimbursementSubmitting = signal(false);
   readonly pendingReimbursementFile = signal<File | null>(null);
   readonly auditEvents = signal<TicketAuditEvent[]>([]);
@@ -696,6 +731,47 @@ export class TicketDetailComponent implements OnInit {
     return this.authService.isAdmin() || (this.authService.isAssignee() && t.assignedToId === user.userId);
   });
 
+  readonly hasPendingApproval = computed(() =>
+    this.ticketApprovals().some((a) => a.approvalStatus === ApprovalStatus.Pending)
+  );
+
+  /** Why the server would refuse a new approval request, or null when it would accept one. */
+  readonly approvalBlocker = computed(() => {
+    const t = this.ticket();
+    if (!t) return null;
+    if (this.hasPendingApproval()) return 'A request is waiting for an Admin decision.';
+    if (this.isExpenseReimbursementTicket()) {
+      const claim = this.reimbursement();
+      if (!claim) return 'Claim details must be added before approval can be requested.';
+      if (claim.approvedAmount != null || this.ticketApprovals().some((a) => a.approvalStatus === ApprovalStatus.Approved)) {
+        return 'This claim has already been approved.';
+      }
+    }
+    const open = [TicketStatus.InProgress, TicketStatus.Blocked, TicketStatus.WaitingForApproval];
+    return open.includes(t.status) ? null : 'Move the ticket to In Progress before requesting approval.';
+  });
+
+  requestApproval(): void {
+    const t = this.ticket();
+    if (!t || this.approvalRequesting() || this.approvalBlocker()) return;
+    this.approvalRequesting.set(true);
+    this.error.set(null);
+    this.actionMessage.set(null);
+    this.ticketService.requestApproval(t.id).subscribe({
+      next: () => {
+        this.approvalRequesting.set(false);
+        this.approvalConfirm.set(false);
+        this.actionMessage.set('Approval requested. An Admin will decide it.');
+        this.loadAll(t.id);
+      },
+      error: (err) => {
+        this.approvalRequesting.set(false);
+        this.approvalConfirm.set(false);
+        this.error.set(err.error?.message ?? 'Failed to request approval.');
+      }
+    });
+  }
+
   readonly canReopenAsRequester = computed(() => {
     const t = this.ticket();
     const user = this.authService.currentUser();
@@ -742,6 +818,9 @@ export class TicketDetailComponent implements OnInit {
     this.attachments.set([]);
     this.reimbursement.set(null);
     this.ticketApprovals.set([]);
+    this.approvalsLoaded.set(false);
+    this.approvalConfirm.set(false);
+    this.approvalRequesting.set(false);
     this.pendingReimbursementFile.set(null);
     this.reimbursementSubmitting.set(false);
     this.auditEvents.set([]);
@@ -794,12 +873,15 @@ export class TicketDetailComponent implements OnInit {
 
         this.loadAuditHistory(id, this.canManageWorkflow());
 
-        if (this.isExpenseReimbursementTicket()) {
+        if (this.isExpenseReimbursementTicket() || this.canManageWorkflow()) {
           this.ticketService
             .getTicketApprovals(id)
             .pipe(takeUntil(this.cancelTicketRequests$))
             .subscribe({
-            next: (res) => this.ticketApprovals.set(res.items ?? []),
+            next: (res) => {
+              this.ticketApprovals.set(res.items ?? []);
+              this.approvalsLoaded.set(true);
+            },
             error: (err) => {
               if (err.status !== 404) {
                 this.error.set(err.error?.message ?? 'Failed to load approval status.');

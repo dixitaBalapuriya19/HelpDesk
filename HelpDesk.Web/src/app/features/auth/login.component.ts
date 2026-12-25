@@ -10,37 +10,27 @@ import { AuthService } from '../../core/services/auth.service';
   imports: [CommonModule, ReactiveFormsModule, RouterLink],
   styleUrl: './login.component.scss',
   template: `
-    <div class="login-split">
-      <section class="login-brand-panel" aria-label="Help Desk Overview">
-        <div class="login-brand-content">
-          <div class="login-brand-logo">
-            <div class="login-brand-badge" aria-hidden="true">HD</div>
-            <span class="login-brand-name">Help Desk</span>
-          </div>
-
-          <div class="login-brand-accent" aria-hidden="true"></div>
-
-          <h1 class="login-brand-title">
-            Every request deserves<br />a clear path forward.
-          </h1>
-          <p class="login-brand-desc">
-            One connected workspace for employee support, service requests, and approvals.
-            Stay informed, track progress, and get the help you need.
-          </p>
+    <main class="door">
+      <section class="door-front" aria-label="Help Desk overview">
+        <span class="wordmark">The HelpDesk</span>
+        <div>
+          <h1>Payroll questions, answered on the record.</h1>
+          <p>Salary, tax, PF and expense support from your finance team.</p>
         </div>
+        <ol class="door-promise">
+          <li><b>Raise</b>a request, with receipts attached.</li>
+          <li><b>Follow</b>every reply and status change.</li>
+          <li><b>Resolve</b>claims, with approval where the amount needs it.</li>
+        </ol>
       </section>
 
-      <section class="login-form-panel" aria-label="Sign in">
-        <div class="login-card">
-          <div class="login-card-header">
-            <p class="login-eyebrow">SECURE ACCESS</p>
-            <h2>Welcome back.</h2>
-            <p class="login-card-subtitle">Sign in to access your workspace.</p>
-          </div>
+      <section class="door-signin" aria-label="Sign in">
+        <div class="door-form">
+          <h2>Sign in</h2>
 
           <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
             <div class="field login-field">
-              <label for="email" class="form-label">Email address</label>
+              <label for="email" class="form-label">Work email</label>
               <input
                 id="email"
                 type="email"
@@ -56,7 +46,7 @@ import { AuthService } from '../../core/services/auth.service';
             <div class="field login-field">
               <div class="login-field-head">
                 <label for="password" class="form-label">Password</label>
-                <a routerLink="/account/forgot-password" class="login-forgot-link">Forgot password?</a>
+                <a routerLink="/account/forgot-password" class="login-forgot-link ticket-link">Forgot your password?</a>
               </div>
               <div class="password-input-wrap">
                 <input
@@ -102,7 +92,7 @@ import { AuthService } from '../../core/services/auth.service';
           </form>
         </div>
       </section>
-    </div>
+    </main>
   `
 })
 export class LoginComponent {

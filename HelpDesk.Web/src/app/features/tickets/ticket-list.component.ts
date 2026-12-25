@@ -18,18 +18,20 @@ import {
 } from '../../core/models/helpdesk.models';
 import { ViewerRole, getTicketAttention, validateDateRange } from '../../core/utils/workflow';
 
+import { TicketEntryComponent } from '../shared/ticket-entry.component';
+
 @Component({
   selector: 'app-ticket-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, TicketEntryComponent],
   template: `
     <div class="page-header">
       <div>
-        <h1>Tickets</h1>
+        <h1>{{ authService.isAdmin() ? 'All tickets' : authService.isAssignee() ? 'Assigned tickets' : 'My tickets' }}</h1>
         <p class="subtitle">Track, filter, and manage support and reimbursement requests</p>
       </div>
       @if (authService.isRequester() || authService.isAdmin()) {
-        <a routerLink="/tickets/new" class="btn btn-primary">+ Create Ticket</a>
+        <a routerLink="/tickets/new" class="btn btn-primary">+ New ticket</a>
       }
     </div>
 
@@ -111,6 +113,11 @@ import { ViewerRole, getTicketAttention, validateDateRange } from '../../core/ut
       </div>
     } @else {
       <div class="card table-card">
+        @if (requesterView) {
+          @for (ticket of tickets(); track ticket.id) {
+            <app-ticket-entry [ticket]="ticket" />
+          }
+        } @else {
         <table>
           <thead>
             <tr>
@@ -132,19 +139,19 @@ import { ViewerRole, getTicketAttention, validateDateRange } from '../../core/ut
                     {{ ticket.ticketNumber }}
                   </a>
                 </td>
-                <td>{{ ticket.title }}</td>
-                <td>{{ ticket.subCategoryName }}</td>
-                <td>
+                <td data-label="Title">{{ ticket.title }}</td>
+                <td data-label="Subcategory">{{ ticket.subCategoryName }}</td>
+                <td data-label="Priority">
                   <span class="pill" [ngClass]="priorityCssClass(ticket.priority)">
                     {{ priorityLabel(ticket.priority) }}
                   </span>
                 </td>
-                <td>
+                <td data-label="Status">
                   <span class="pill" [ngClass]="statusCssClass(ticket.status)">
                     {{ statusLabel(ticket.status) }}
                   </span>
                 </td>
-                <td>
+                <td data-label="Attention">
                   @if (attentionFor(ticket); as attention) {
                     <span
                       class="pill"
@@ -158,18 +165,19 @@ import { ViewerRole, getTicketAttention, validateDateRange } from '../../core/ut
                     <span class="meta-text">None</span>
                   }
                 </td>
-                <td>
+                <td data-label="Assignee">
                   @if (ticket.assigneeName) {
                     <span>{{ ticket.assigneeName }}</span>
                   } @else {
                     <span class="meta-text">Unassigned</span>
                   }
                 </td>
-                <td>{{ ticket.createdAtUtc | date: 'mediumDate' }}</td>
+                <td data-label="Created">{{ ticket.createdAtUtc | date: 'mediumDate' }}</td>
               </tr>
             }
           </tbody>
         </table>
+        }
 
         <div class="pagination">
           <span>Total: {{ totalCount() }}</span>
@@ -198,6 +206,11 @@ import { ViewerRole, getTicketAttention, validateDateRange } from '../../core/ut
   `
 })
 export class TicketListComponent implements OnInit {
+  /** Requesters without a staff role follow their own requests; staff triage a table. */
+  get requesterView(): boolean {
+    return !this.authService.isAdmin() && !this.authService.isAssignee();
+  }
+
   readonly authService = inject(AuthService);
   private readonly ticketService = inject(TicketService);
   private readonly adminService = inject(AdminService);

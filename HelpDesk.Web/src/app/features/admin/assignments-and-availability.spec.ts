@@ -1,3 +1,4 @@
+import { flushBackgroundRequests } from '../../testing/background-requests';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -37,6 +38,7 @@ describe('Assignee Availability & Admin Ticket Assignments', () => {
   });
 
   afterEach(() => {
+    flushBackgroundRequests(httpMock);
     httpMock.verify();
     localStorage.clear();
   });

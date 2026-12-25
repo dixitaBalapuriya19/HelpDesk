@@ -325,8 +325,8 @@ describe('Role-Specific Dashboards, Navigation & Routing', () => {
     reqFixture.detectChanges();
 
     const reqText = reqFixture.nativeElement.textContent as string;
-    expect(reqText).toContain('My Tickets');
-    expect(reqText).toContain('Create Ticket');
+    expect(reqText).toContain('My tickets');
+    expect(reqText).toContain('New ticket');
     expect(reqText).not.toContain('Users');
     expect(reqText).not.toContain('Availability');
 

@@ -50,7 +50,7 @@ describe('Create Ticket Access Control — Requester and Admin (Phase 10.1)', ()
     ) as boolean | UrlTree;
   }
 
-  it('allows Requester on /tickets/new and shows + Create Ticket button', () => {
+  it('allows Requester on /tickets/new and shows + New ticket button', () => {
     setUser(['Requester']);
     const result = runCreateTicketRouteGuard();
     expect(result).toBe(true);
@@ -66,10 +66,10 @@ describe('Create Ticket Access Control — Requester and Admin (Phase 10.1)', ()
     });
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain('+ Create Ticket');
+    expect(fixture.nativeElement.textContent).toContain('+ New ticket');
   });
 
-  it('allows Admin on /tickets/new and shows + Create Ticket button (Admin can create for self or an employee)', () => {
+  it('allows Admin on /tickets/new and shows + New ticket button (Admin can create for self or an employee)', () => {
     setUser(['Admin']);
     const result = runCreateTicketRouteGuard();
     expect(result).toBe(true);
@@ -85,10 +85,10 @@ describe('Create Ticket Access Control — Requester and Admin (Phase 10.1)', ()
     });
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain('+ Create Ticket');
+    expect(fixture.nativeElement.textContent).toContain('+ New ticket');
   });
 
-  it('blocks Assignee from /tickets/new and hides + Create Ticket button', () => {
+  it('blocks Assignee from /tickets/new and hides + New ticket button', () => {
     setUser(['Assignee']);
     const router = TestBed.inject(Router);
     const result = runCreateTicketRouteGuard();
@@ -106,6 +106,6 @@ describe('Create Ticket Access Control — Requester and Admin (Phase 10.1)', ()
     });
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).not.toContain('+ Create Ticket');
+    expect(fixture.nativeElement.textContent).not.toContain('+ New ticket');
   });
 });

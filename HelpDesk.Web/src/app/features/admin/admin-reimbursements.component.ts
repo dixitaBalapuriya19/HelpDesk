@@ -105,23 +105,23 @@ function reimbursementStatusPillClass(status: ReimbursementRequestStatus): strin
                 <td>
                   <a [routerLink]="['/tickets', row.ticketId]" class="ticket-link">{{ row.ticketNumber }}</a>
                 </td>
-                <td class="cell-wrap">{{ row.ticketTitle }}</td>
-                <td>{{ row.requesterName }}</td>
-                <td>
+                <td data-label="Title" class="cell-wrap">{{ row.ticketTitle }}</td>
+                <td data-label="Requested By">{{ row.requesterName }}</td>
+                <td data-label="Request Status">
                   <span class="pill" [ngClass]="pillClass(row.requestStatus)" [attr.data-request-status]="row.requestStatus">
                     {{ statusLabel(row.requestStatus) }}
                   </span>
                 </td>
-                <td class="num">{{ row.requestedAmount | currency: 'INR' : 'symbol' : '1.2-2' }}</td>
-                <td class="num">
+                <td data-label="Requested" class="num">{{ row.requestedAmount | currency: 'INR' : 'symbol' : '1.2-2' }}</td>
+                <td data-label="Approved" class="num">
                   @if (row.approvedAmount !== null && row.approvedAmount !== undefined) {
                     {{ row.approvedAmount | currency: 'INR' : 'symbol' : '1.2-2' }}
                   } @else {
                     <span class="meta-text">Not set</span>
                   }
                 </td>
-                <td>{{ row.expenseDate | date: 'mediumDate' }}</td>
-                <td>{{ row.createdAtUtc | date: 'mediumDate' }}</td>
+                <td data-label="Expense Date">{{ row.expenseDate | date: 'mediumDate' }}</td>
+                <td data-label="Created">{{ row.createdAtUtc | date: 'mediumDate' }}</td>
               </tr>
             } @empty {
               <tr>

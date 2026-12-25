@@ -19,12 +19,10 @@ function passwordsMatch(group: AbstractControl): ValidationErrors | null {
     <div class="auth-centered-page">
       <main class="auth-centered-card" aria-label="Reset password">
         <div class="auth-card-brand">
-          <div class="auth-brand-badge" aria-hidden="true">HD</div>
-          <span class="auth-brand-name">Help Desk</span>
+          <span class="wordmark">The HelpDesk</span>
         </div>
 
         <div class="auth-card-header">
-          <p class="auth-eyebrow">ACCOUNT RECOVERY</p>
           <h1>Reset your password</h1>
           <p class="auth-card-subtitle">Choose a strong new password for your Help Desk account.</p>
         </div>

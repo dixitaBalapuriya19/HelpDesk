@@ -1,5 +1,5 @@
 import { Component, HostListener, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { CommonModule, NgTemplateOutlet } from '@angular/common';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Subject, Subscription, debounceTime, distinctUntilChanged, filter, of, switchMap, catchError } from 'rxjs';
 import { NotificationItem, Ticket } from '../../core/models/helpdesk.models';
@@ -10,6 +10,30 @@ import { ThemeService } from '../../core/services/theme.service';
 import { TicketService } from '../../core/services/ticket.service';
 import { ViewerRole, getNotificationTarget } from '../../core/utils/workflow';
 
+export interface NavItem {
+  path: string;
+  label: string;
+  exact: boolean;
+  short?: string;
+}
+
+interface NavGroup {
+  key: string;
+  title: string;
+  /** Rendered as a drop-down in the masthead. */
+  menu?: boolean;
+  items: NavItem[];
+}
+
+const NAV_STYLE_KEY = 'helpdesk_nav';
+
+const item = (path: string, label: string, short = label): NavItem => ({
+  path,
+  label,
+  short,
+  exact: path === '/admin' || path === '/tickets'
+});
+
 interface PageContext {
   title: string;
   breadcrumb: string;
@@ -18,7 +42,7 @@ interface PageContext {
 @Component({
   selector: 'app-shell',
   standalone: true,
-  imports: [CommonModule, RouterOutlet, RouterLink, RouterLinkActive],
+  imports: [CommonModule, NgTemplateOutlet, RouterOutlet, RouterLink, RouterLinkActive],
   templateUrl: './shell.component.html'
 })
 export class ShellComponent implements OnInit, OnDestroy {
@@ -32,6 +56,9 @@ export class ShellComponent implements OnInit, OnDestroy {
   /** Open approval requests, shown as a badge on the Approvals nav item. Admins only; 0 otherwise. */
   readonly pendingApprovalCount = signal(0);
 
+  readonly today = new Date();
+  readonly sideNav = signal(localStorage.getItem(NAV_STYLE_KEY) === 'side');
+  readonly openMenu = signal<string | null>(null);
   readonly sidebarCollapsed = signal(false);
   readonly mobileMenuOpen = signal(false);
   readonly currentUrl = signal(this.router.url || '/');
@@ -65,6 +92,46 @@ export class ShellComponent implements OnInit, OnDestroy {
     const first = user.firstName?.trim().charAt(0) ?? '';
     const last = user.lastName?.trim().charAt(0) ?? '';
     return (first + last).toUpperCase() || 'HD';
+  });
+
+  /** The same groups feed the masthead, side index, phone drawer and tab bar. */
+  readonly navGroups = computed<NavGroup[]>(() => {
+    this.authService.currentUser();
+    if (this.authService.isAdmin()) {
+      return [
+        { key: 'home', title: '', items: [item('/admin', 'Overview'), item('/tickets', 'All tickets', 'Tickets')] },
+        { key: 'finance', title: 'Finance', items: [item('/approvals', 'Approvals'), item('/admin/reimbursements', 'Reimbursements')] },
+        { key: 'team', title: 'Team', menu: true, items: [item('/admin/users', 'Users'), item('/admin/assignments', 'Assignments'), item('/admin/availability', 'Availability')] },
+        { key: 'setup', title: 'Setup', menu: true, items: [item('/admin/categories', 'Categories'), item('/admin/subcategories', 'Subcategories'), item('/admin/audit', 'Audit log')] }
+      ];
+    }
+    const requests = [item('/requester/dashboard', 'Front page', 'Home'), item('/tickets', 'My tickets', 'Tickets'), item('/assistant', 'Ask the assistant', 'Assistant')];
+    if (this.authService.isAssignee()) {
+      const desk: NavGroup = { key: 'desk', title: '', items: [item('/assignee/dashboard', 'My desk', 'Desk'), item('/tickets', 'Assigned tickets', 'Tickets')] };
+      return this.authService.isRequester()
+        ? [desk, { key: 'requests', title: 'Requests', items: [requests[0], requests[2]] }]
+        : [desk];
+    }
+    return this.authService.isRequester() ? [{ key: 'requests', title: '', items: requests }] : [];
+  });
+
+  readonly tabItems = computed<NavItem[]>(() => {
+    const first = this.navGroups()[0]?.items.slice(0, 2) ?? [];
+    return [...first, this.canCreate() ? item('/tickets/new', 'New ticket', 'New') : item('/notifications', 'Notifications', 'Notices')];
+  });
+
+  readonly canCreate = computed(() => {
+    this.authService.currentUser();
+    return this.authService.isAdmin() || this.authService.isRequester();
+  });
+
+  readonly crumbs = computed<{ label: string; path?: string }[]>(() => {
+    const labels = this.pageContext().breadcrumb.split(' / ').filter(Boolean);
+    const home = this.authService.isAdmin() ? '/admin' : this.authService.isAssignee() ? '/assignee/dashboard' : '/requester/dashboard';
+    return labels.map((label, i) => ({
+      label,
+      path: i === labels.length - 1 ? undefined : i === 0 ? home : '/tickets'
+    }));
   });
 
   readonly pageContext = computed<PageContext>(() => this.resolvePageContext(this.currentUrl()));
@@ -142,6 +209,29 @@ export class ShellComponent implements OnInit, OnDestroy {
   onEscapeKey(): void {
     this.closeAllDropdowns();
     this.closeMobileMenu();
+  }
+
+  isGroupActive(group: NavGroup): boolean {
+    const url = this.currentUrl().split('?')[0];
+    return group.items.some((entry) => url.startsWith(entry.path));
+  }
+
+  toggleMenu(key: string): void {
+    const next = this.openMenu() === key ? null : key;
+    this.closeAllDropdowns();
+    this.openMenu.set(next);
+  }
+
+  toggleNavStyle(): void {
+    this.sideNav.update((side) => !side);
+    this.sidebarCollapsed.set(false);
+    localStorage.setItem(NAV_STYLE_KEY, this.sideNav() ? 'side' : 'masthead');
+    this.closeAllDropdowns();
+  }
+
+  skipToContent(event: Event): void {
+    event.preventDefault();
+    document.getElementById('main-content')?.focus();
   }
 
   toggleSidebar(): void {
@@ -291,6 +381,7 @@ export class ShellComponent implements OnInit, OnDestroy {
     this.searchOpen.set(false);
     this.notificationsOpen.set(false);
     this.profileOpen.set(false);
+    this.openMenu.set(null);
   }
 
   logout(): void {
@@ -341,60 +432,35 @@ export class ShellComponent implements OnInit, OnDestroy {
 
   private resolvePageContext(url: string): PageContext {
     const cleanUrl = url.split('?')[0];
+    const home = this.authService.isAdmin() ? 'Overview' : this.authService.isAssignee() ? 'My desk' : 'Front page';
+    const list = this.authService.isAdmin() ? 'All tickets' : this.authService.isAssignee() ? 'Assigned tickets' : 'My tickets';
+    const page = (title: string, ...trail: string[]): PageContext => ({ title, breadcrumb: [home, ...trail].join(' / ') });
 
-    if (cleanUrl.startsWith('/requester/dashboard')) {
-      return { title: 'Dashboard', breadcrumb: 'Workspace / Dashboard' };
-    }
-    if (cleanUrl.startsWith('/assistant')) {
-      return { title: 'Knowledge Assistant', breadcrumb: 'Workspace / AI Assistant' };
-    }
-    if (cleanUrl.startsWith('/assignee/dashboard')) {
-      return { title: 'Dashboard', breadcrumb: 'Ticket Management / Dashboard' };
-    }
-    if (cleanUrl === '/admin') {
-      return { title: 'Admin Dashboard', breadcrumb: 'Overview / Dashboard' };
-    }
-    if (cleanUrl.startsWith('/admin/assignments')) {
-      return { title: 'Assignments', breadcrumb: 'Operations / Assignments' };
-    }
-    if (cleanUrl.startsWith('/admin/availability')) {
-      return { title: 'Assignee Availability', breadcrumb: 'Operations / Assignee Availability' };
-    }
-    if (cleanUrl.startsWith('/admin/users')) {
-      return { title: 'User Management', breadcrumb: 'Management / User Management' };
-    }
-    if (cleanUrl.startsWith('/admin/categories')) {
-      return { title: 'Categories', breadcrumb: 'Management / Categories' };
-    }
-    if (cleanUrl.startsWith('/admin/reimbursements')) {
-      return { title: 'Reimbursements', breadcrumb: 'Operations / Reimbursements' };
-    }
-    if (cleanUrl.startsWith('/admin/audit')) {
-      return { title: 'Audit Log', breadcrumb: 'Management / Audit Log' };
-    }
-    if (cleanUrl.startsWith('/admin/subcategories')) {
-      return { title: 'Subcategories', breadcrumb: 'Management / Subcategories' };
-    }
-    if (cleanUrl.startsWith('/approvals')) {
-      return { title: 'Reimbursement Approvals', breadcrumb: 'Operations / Reimbursement Approvals' };
-    }
-    if (cleanUrl === '/tickets/new') {
-      return { title: 'Create Ticket', breadcrumb: 'Tickets / Create Ticket' };
-    }
-    if (cleanUrl.startsWith('/tickets/')) {
-      return { title: 'Ticket Details', breadcrumb: 'Tickets / Details' };
+    if (cleanUrl === '/admin' || cleanUrl === '/requester/dashboard' || cleanUrl === '/assignee/dashboard') {
+      return { title: home, breadcrumb: home };
     }
     if (cleanUrl === '/tickets') {
-      const label = this.authService.isAdmin()
-        ? 'All Tickets'
-        : this.authService.isAssignee()
-          ? 'Assigned Tickets'
-          : 'My Tickets';
-      return { title: label, breadcrumb: label };
+      return page(list, list);
     }
-    if (cleanUrl.startsWith('/notifications')) {
-      return { title: 'Notifications', breadcrumb: 'Activity / Notifications' };
+    if (cleanUrl === '/tickets/new') {
+      return page('New ticket', list, 'New ticket');
     }
-    return { title: 'HelpDesk', breadcrumb: '' };
+    if (cleanUrl.startsWith('/tickets/')) {
+      return page('Ticket details', list, 'Ticket details');
+    }
+    const names: Record<string, string> = {
+      '/assistant': 'Ask the assistant',
+      '/notifications': 'Notifications',
+      '/approvals': 'Approvals',
+      '/admin/reimbursements': 'Reimbursements',
+      '/admin/assignments': 'Assignments',
+      '/admin/availability': 'Availability',
+      '/admin/users': 'Users',
+      '/admin/categories': 'Categories',
+      '/admin/subcategories': 'Subcategories',
+      '/admin/audit': 'Audit log'
+    };
+    const name = names[cleanUrl];
+    return name ? page(name, name) : { title: 'HelpDesk', breadcrumb: '' };
   }
 }

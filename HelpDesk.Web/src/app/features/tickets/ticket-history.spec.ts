@@ -1,3 +1,4 @@
+import { flushBackgroundRequests } from '../../testing/background-requests';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -27,6 +28,7 @@ describe('Ticket History and Audit Timeline', () => {
   });
 
   afterEach(() => {
+    flushBackgroundRequests(httpMock);
     httpMock.verify();
     localStorage.clear();
   });
@@ -178,7 +180,7 @@ describe('Ticket History and Audit Timeline', () => {
 
     const text = fixture.nativeElement.textContent as string;
     expect(text).toContain('Last Updated:');
-    expect(text).toContain('Audit History Timeline');
+    expect(text).toContain('History');
     expect(text).toContain('Payroll cutoff today');
     expect(text).toContain('Fixed payslip');
   });

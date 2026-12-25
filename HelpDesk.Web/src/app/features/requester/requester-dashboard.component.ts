@@ -7,11 +7,10 @@ import {
   RequesterDashboardSummary,
   TicketPriority,
   TicketStatus,
-  getTicketPriorityCssClass,
-  getTicketPriorityLabel,
-  getTicketStatusCssClass,
-  getTicketStatusLabel
+  NotificationItem
 } from '../../core/models/helpdesk.models';
+import { NotificationService } from '../../core/services/notification.service';
+import { TicketEntryComponent } from '../shared/ticket-entry.component';
 
 interface StatusSegment {
   label: string;
@@ -24,19 +23,16 @@ interface StatusSegment {
 @Component({
   selector: 'app-requester-dashboard',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule, RouterLink, TicketEntryComponent],
   template: `
-    <div class="welcome-banner">
+    <div class="page-header">
       <div>
-        <h1>Welcome back, {{ authService.currentUser()?.firstName || 'User' }}</h1>
-        <p class="subtitle">
-          Track your support tickets, reimbursement requests, and recent updates in one place.
-        </p>
+        <h1>{{ greeting }}, {{ authService.currentUser()?.firstName || 'User' }}.</h1>
+        <p class="subtitle">{{ deck() }}</p>
       </div>
       <div class="inline-actions">
-        <a routerLink="/assistant" class="btn btn-outline">AI Assistant</a>
-        <a routerLink="/tickets/new" class="btn btn-primary">+ Create Ticket</a>
-        <a routerLink="/tickets" class="btn btn-outline">My Tickets</a>
+        <a routerLink="/tickets/new" class="btn btn-primary">+ New ticket</a>
+        <a routerLink="/assistant" class="btn">Ask the assistant</a>
       </div>
     </div>
 
@@ -45,166 +41,82 @@ interface StatusSegment {
     }
 
     @if (loading()) {
-      <div class="card loading-state">
+      <div class="loading-state">
         <span class="spinner" aria-hidden="true"></span>
         <span>Loading your ticket overview...</span>
       </div>
     } @else {
-      <div class="kpi-grid">
-        <div class="kpi-card">
-          <div class="kpi-card-head">
-            <span class="kpi-label">Total Tickets</span>
-            <span class="kpi-icon-badge icon icon-sm" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6" /></svg>
-            </span>
-          </div>
-          <div class="kpi-value">{{ totalTickets() }}</div>
-        </div>
-
-        <div class="kpi-card">
-          <div class="kpi-card-head">
-            <span class="kpi-label">Open Tickets</span>
-            <span class="kpi-icon-badge icon icon-sm" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 8v4l3 2" /></svg>
-            </span>
-          </div>
-          <div class="kpi-value">{{ openCount() }}</div>
-        </div>
-
-        <div class="kpi-card">
-          <div class="kpi-card-head">
-            <span class="kpi-label">In Progress</span>
-            <span class="kpi-icon-badge icon icon-sm" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M12 2v4" /><path d="M12 18v4" /><path d="m4.93 4.93 2.83 2.83" /><path d="m16.24 16.24 2.83 2.83" /><path d="M2 12h4" /><path d="M18 12h4" /></svg>
-            </span>
-          </div>
-          <div class="kpi-value">{{ inProgressCount() }}</div>
-        </div>
-
-        <div class="kpi-card">
-          <div class="kpi-card-head">
-            <span class="kpi-label">Resolved</span>
-            <span class="kpi-icon-badge icon icon-sm" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" /></svg>
-            </span>
-          </div>
-          <div class="kpi-value">{{ resolvedCount() }}</div>
-        </div>
+      <div class="figures figures-8">
+        <div class="figure"><b>{{ totalTickets() }}</b><span>Total</span></div>
+        <div class="figure"><b>{{ openCount() }}</b><span>Open</span></div>
+        <div class="figure"><b>{{ inProgressCount() }}</b><span>In progress</span></div>
+        <div class="figure"><b>{{ resolvedCount() }}</b><span>Resolved</span></div>
+        <div class="figure"><b>{{ reimbursementCount() }}</b><span>Reimbursements</span></div>
+        <div class="figure"><b>{{ waitingApprovalCount() }}</b><span>Waiting for approval</span></div>
+        <div class="figure"><b>{{ highPriorityCount() }}</b><span>Critical or high</span></div>
+        <div class="figure"><b>{{ attentionCount() }}</b><span>Blocked or reopened</span></div>
       </div>
 
-      <div class="dashboard-analytics-grid">
-        <div class="card">
-          <div class="panel-header">
-            <h3>Ticket Status Distribution</h3>
-            <span class="meta-text">{{ totalTickets() }} total</span>
+      <div class="columns">
+        <section class="block">
+          <div class="section-head">
+            <h2>Your requests</h2>
+            <a routerLink="/tickets" class="ticket-link">All my tickets</a>
           </div>
-
-          @if (totalTickets() === 0) {
+          @for (t of recentTickets(); track t.id) {
+            <app-ticket-entry [ticket]="t" />
+          } @empty {
             <div class="empty-state">
-              <p class="empty-state-title">No ticket data yet</p>
-              <p class="empty-state-description">Status distribution will appear once you create a ticket.</p>
-            </div>
-          } @else {
-            <div class="donut-chart-wrap">
-              <svg class="donut-svg" viewBox="0 0 120 120" role="img" aria-label="Ticket status distribution chart">
-                <circle class="donut-track" cx="60" cy="60" r="44"></circle>
-                @for (seg of statusSegments(); track seg.label) {
-                  <circle
-                    class="donut-segment"
-                    cx="60"
-                    cy="60"
-                    r="44"
-                    [attr.stroke]="seg.color"
-                    [attr.stroke-dasharray]="seg.dashArray"
-                    [attr.stroke-dashoffset]="seg.dashOffset"
-                    transform="rotate(-90 60 60)"
-                  ></circle>
-                }
-                <text x="60" y="57" text-anchor="middle" class="donut-center-count">{{ totalTickets() }}</text>
-                <text x="60" y="72" text-anchor="middle" class="donut-center-label">Tickets</text>
-              </svg>
-
-              <div class="donut-legend">
-                @for (seg of statusSegments(); track seg.label) {
-                  <div class="donut-legend-item">
-                    <span class="donut-legend-left">
-                      <span class="legend-dot" [style.background]="seg.color"></span>
-                      <span>{{ seg.label }}</span>
-                    </span>
-                    <strong>{{ seg.count }}</strong>
-                  </div>
-                }
-              </div>
+              <p class="empty-state-title">No requests yet</p>
+              <p class="empty-state-description">When you raise a request, you can follow it here.</p>
             </div>
           }
-        </div>
+        </section>
 
-        <div class="card">
-          <div class="panel-header">
-            <h3>Request &amp; Reimbursement Summary</h3>
-            <a routerLink="/tickets" class="ticket-link">View All</a>
-          </div>
-
-          <div class="summary-metric-list">
-            <div class="summary-metric-tile">
-              <div class="summary-metric-label">Reimbursement Tickets</div>
-              <div class="summary-metric-value">{{ reimbursementCount() }}</div>
+        <div>
+          <section class="block">
+            <div class="section-head">
+              <h2>Recent activity</h2>
+              <a routerLink="/notifications" class="ticket-link">All notifications</a>
             </div>
-            <div class="summary-metric-tile">
-              <div class="summary-metric-label">Awaiting Approval</div>
-              <div class="summary-metric-value">{{ waitingApprovalCount() }}</div>
-            </div>
-            <div class="summary-metric-tile">
-              <div class="summary-metric-label">Critical / High Priority</div>
-              <div class="summary-metric-value">{{ highPriorityCount() }}</div>
-            </div>
-            <div class="summary-metric-tile">
-              <div class="summary-metric-label">Blocked / Reopened</div>
-              <div class="summary-metric-value">{{ attentionCount() }}</div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="panel-header">
-          <h3>Recent Activity</h3>
-          <a routerLink="/tickets" class="ticket-link">Go to My Tickets</a>
-        </div>
-
-        @if (recentTickets().length === 0) {
-          <div class="empty-state">
-            <p class="empty-state-title">No recent activity</p>
-            <p class="empty-state-description">
-              You have not created any tickets yet. Click <strong>+ Create Ticket</strong> to get started.
-            </p>
-          </div>
-        } @else {
-          <div class="activity-list">
-            @for (t of recentTickets(); track t.id) {
-              <div class="activity-item">
-                <div class="activity-main">
-                  <div class="activity-title-row">
-                    <a [routerLink]="['/tickets', t.id]" class="ticket-link">{{ t.ticketNumber }}</a>
-                    <span class="activity-subject">{{ t.title }}</span>
+            <div class="notification-list">
+              @for (n of activity(); track n.id) {
+                <div class="notification-card" [class.unread]="!n.isRead">
+                  <div class="notification-card-body">
+                    <strong>{{ n.title }}</strong>
+                    <p class="notification-card-message">{{ n.message }}</p>
+                    <span class="meta-text notification-card-time">{{ n.createdAtUtc | date: 'medium' }}</span>
                   </div>
-                  <div class="meta-text">
-                    {{ t.subCategoryName }} · Updated {{ (t.updatedAtUtc || t.createdAtUtc) | date: 'medium' }}
-                  </div>
+                  @if (n.ticketId) {
+                    <a [routerLink]="['/tickets', n.ticketId]" class="ticket-link">Open</a>
+                  }
                 </div>
-                <div class="activity-meta">
-                  <span class="pill" [ngClass]="priorityCssClass(t.priority)">
-                    {{ priorityLabel(t.priority) }}
-                  </span>
-                  <span class="pill" [ngClass]="statusCssClass(t.status)">
-                    {{ statusLabel(t.status) }}
-                  </span>
-                  <a [routerLink]="['/tickets', t.id]" class="btn btn-outline btn-sm">Open</a>
-                </div>
+              } @empty {
+                <p class="meta-text">No recent activity.</p>
+              }
+            </div>
+          </section>
+
+          <section class="block">
+            <div class="section-head"><h2>By status</h2></div>
+            @if (totalTickets() === 0) {
+              <div class="empty-state">
+                <p class="empty-state-title">No ticket data yet</p>
+                <p class="empty-state-description">Status distribution will appear once you create a ticket.</p>
               </div>
+            } @else {
+              <ul class="bar-rows">
+                @for (seg of statusSegments(); track seg.label) {
+                  <li class="bar-row">
+                    <span>{{ seg.label }}</span>
+                    <i aria-hidden="true" [style.width.%]="(seg.count / totalTickets()) * 100"></i>
+                    <b>{{ seg.count }}</b>
+                  </li>
+                }
+              </ul>
             }
-          </div>
-        }
+          </section>
+        </div>
       </div>
     }
   `
@@ -212,11 +124,12 @@ interface StatusSegment {
 export class RequesterDashboardComponent implements OnInit {
   readonly authService = inject(AuthService);
   private readonly ticketService = inject(TicketService);
+  private readonly notificationService = inject(NotificationService);
 
-  readonly statusLabel = getTicketStatusLabel;
-  readonly statusCssClass = getTicketStatusCssClass;
-  readonly priorityLabel = getTicketPriorityLabel;
-  readonly priorityCssClass = getTicketPriorityCssClass;
+  /** The latest notifications stand in for an activity feed. A failure here leaves the dashboard usable. */
+  readonly activity = signal<NotificationItem[]>([]);
+  readonly greeting = ((hour) => (hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'))(new Date().getHours());
+
 
   readonly summary = signal<RequesterDashboardSummary | null>(null);
   readonly loading = signal(false);
@@ -278,7 +191,20 @@ export class RequesterDashboardComponent implements OnInit {
 
   readonly recentTickets = computed(() => this.summary()?.recentTickets ?? []);
 
+  readonly deck = computed(() => {
+    if (!this.summary()) return 'Your support and reimbursement requests in one place.';
+    const waiting = this.waitingApprovalCount();
+    const progress = this.inProgressCount();
+    if (this.totalTickets() === 0) return 'You have not raised any requests yet.';
+    return `${waiting} waiting for approval and ${progress} in progress, from ${this.totalTickets()} requests.`;
+  });
+
   ngOnInit(): void {
+    this.notificationService.getNotifications(1, 3).subscribe({
+      next: (res) => this.activity.set(res.items ?? []),
+      error: () => this.activity.set([])
+    });
+
     this.loading.set(true);
     this.error.set(null);
 

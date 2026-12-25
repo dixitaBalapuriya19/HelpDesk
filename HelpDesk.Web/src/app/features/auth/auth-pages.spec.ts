@@ -38,7 +38,7 @@ describe('Auth Pages (Forgot, Reset, Change Password)', () => {
       fixture.detectChanges();
 
       const el = fixture.nativeElement as HTMLElement;
-      expect(el.textContent).toContain('Help Desk');
+      expect(el.textContent).toContain('The HelpDesk');
       expect(el.textContent).toContain('Forgot your password?');
       expect(el.querySelector('a[href="/login"]')).toBeTruthy();
 
@@ -148,7 +148,7 @@ describe('Auth Pages (Forgot, Reset, Change Password)', () => {
       const el = fixture.nativeElement as HTMLElement;
       expect(el.querySelector('.auth-centered-page')).toBeTruthy();
       expect(el.querySelector('.auth-centered-card')).toBeTruthy();
-      expect(el.textContent).toContain('Help Desk');
+      expect(el.textContent).toContain('The HelpDesk');
 
       const toggles = el.querySelectorAll('.password-toggle-btn');
       expect(toggles.length).toBe(3);

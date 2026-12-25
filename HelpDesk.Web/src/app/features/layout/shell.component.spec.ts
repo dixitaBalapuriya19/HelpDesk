@@ -82,10 +82,10 @@ describe('ShellComponent (Phase 2 Layout)', () => {
     assigneeFixture.detectChanges();
 
     const assigneeText = assigneeFixture.nativeElement.textContent as string;
-    expect(assigneeText).toContain('Ticket Management');
-    expect(assigneeText).toContain('Assigned Tickets');
+    expect(assigneeText).toContain('My desk');
+    expect(assigneeText).toContain('Assigned tickets');
     expect(assigneeText).not.toContain('Work Settings');
-    expect(assigneeText).not.toContain('User Management');
+    expect(assigneeText).not.toContain('Users');
   });
 
   it('renders grouped role-specific navigation for Admin', () => {
@@ -97,10 +97,10 @@ describe('ShellComponent (Phase 2 Layout)', () => {
 
     const adminText = adminFixture.nativeElement.textContent as string;
     expect(adminText).toContain('Overview');
-    expect(adminText).toContain('Operations');
-    expect(adminText).toContain('Management');
-    expect(adminText).toContain('Reimbursement Approvals');
-    expect(adminText).toContain('User Management');
+    expect(adminText).toContain('Finance');
+    expect(adminText).toContain('Setup');
+    expect(adminText).toContain('Approvals');
+    expect(adminText).toContain('Users');
   });
 
   it('toggles sidebar collapse with tooltips and mobile drawer state', () => {
@@ -119,7 +119,7 @@ describe('ShellComponent (Phase 2 Layout)', () => {
     expect(shellEl.classList.contains('sidebar-collapsed')).toBe(true);
 
     const firstNav = fixture.nativeElement.querySelector('.nav-item') as HTMLElement;
-    expect(firstNav.getAttribute('data-tooltip')).toBe('Dashboard');
+    expect(firstNav.getAttribute('data-tooltip')).toBe('Front page');
 
     comp.toggleMobileMenu();
     fixture.detectChanges();

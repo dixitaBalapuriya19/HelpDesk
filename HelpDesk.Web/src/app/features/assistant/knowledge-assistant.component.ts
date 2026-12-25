@@ -1,4 +1,4 @@
-import { Component, ElementRef, ViewChild, inject, signal } from '@angular/core';
+import { Component, ElementRef, ViewChild, inject, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -17,6 +17,8 @@ export interface AssistantChatMessage {
   citations?: KnowledgeCitation[];
 }
 
+import { Ticket, getTicketStatusLabel } from '../../core/models/helpdesk.models';
+
 @Component({
   selector: 'app-knowledge-assistant',
   standalone: true,
@@ -25,7 +27,7 @@ export interface AssistantChatMessage {
     <div class="assistant-shell">
       <div class="page-header">
         <div>
-          <h1>Employee Support Knowledge Assistant</h1>
+          <h1>Ask the assistant</h1>
           <p class="subtitle">
             Ask questions about HelpDesk tickets, attachments, reimbursements, and payroll support workflows
           </p>
@@ -39,10 +41,11 @@ export interface AssistantChatMessage {
           >
             Clear Conversation
           </button>
-          <a routerLink="/tickets/new" class="btn btn-primary">+ Create Ticket</a>
+          <a routerLink="/tickets/new" class="btn btn-primary">+ New ticket</a>
         </div>
       </div>
 
+      <div class="queue-layout">
       <div class="card assistant-card">
         <div class="assistant-welcome">
           <strong>How I can help:</strong> I answer questions using verified HelpDesk support guides.
@@ -130,10 +133,24 @@ export interface AssistantChatMessage {
           </button>
         </form>
       </div>
+
+      <aside class="card" aria-label="Your recent tickets">
+        <h2>Your recent tickets</h2>
+        <p class="meta-text">For your reference. The assistant does not read them.</p>
+        @for (t of recentTickets(); track t.id) {
+          <a class="side-link" [routerLink]="['/tickets', t.id]">
+            <span>{{ t.title }}</span>
+            <span class="meta-text">{{ statusLabel(t.status) }}</span>
+          </a>
+        } @empty {
+          <p class="meta-text">No tickets to show.</p>
+        }
+      </aside>
+      </div>
     </div>
   `
 })
-export class KnowledgeAssistantComponent {
+export class KnowledgeAssistantComponent implements OnInit {
   private readonly ticketService = inject(TicketService);
 
   @ViewChild('chatBody') private chatBodyRef?: ElementRef<HTMLDivElement>;
@@ -151,6 +168,16 @@ export class KnowledgeAssistantComponent {
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
   questionInput = '';
+
+  readonly statusLabel = getTicketStatusLabel;
+  readonly recentTickets = signal<Ticket[]>([]);
+
+  ngOnInit(): void {
+    this.ticketService.getTickets({ page: 1, pageSize: 4 }).subscribe({
+      next: (res) => this.recentTickets.set(res.items ?? []),
+      error: () => this.recentTickets.set([])
+    });
+  }
 
   submitInput(): void {
     const trimmed = this.questionInput.trim();

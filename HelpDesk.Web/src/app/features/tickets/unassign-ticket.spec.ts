@@ -1,3 +1,4 @@
+import { flushBackgroundRequests } from '../../testing/background-requests';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -29,6 +30,7 @@ describe('Admin Unassignment UI (Phase 10.2.2)', () => {
   });
 
   afterEach(() => {
+    flushBackgroundRequests(httpMock);
     httpMock.verify();
     localStorage.clear();
   });

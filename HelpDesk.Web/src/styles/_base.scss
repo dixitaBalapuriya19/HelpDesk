@@ -37,11 +37,16 @@ h4 {
   letter-spacing: -0.015em;
 }
 
-h1 {
+h1,
+h2,
+h3 {
   font-family: var(--font-display);
-  font-size: var(--text-2xl);
-  font-weight: var(--font-bold);
-  letter-spacing: -0.03em;
+  font-weight: 500;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: var(--text-3xl);
 }
 
 .mono,
@@ -93,21 +98,8 @@ a:hover {
 }
 
 :focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-
-.page-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  margin-bottom: var(--space-5);
-  gap: var(--space-4);
-}
-
-.page-header h1 {
-  margin: 0 0 var(--space-1);
-  font-size: var(--text-2xl);
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 
 .subtitle,
@@ -124,29 +116,3 @@ a:hover {
   font-size: var(--text-xs);
 }
 
-.auth-page {
-  min-height: 100vh;
-  display: grid;
-  place-items: center;
-  padding: var(--space-6);
-  background: var(--bg);
-}
-
-.auth-card {
-  width: 100%;
-  max-width: 400px;
-  background: var(--surface);
-  border: var(--border-width) solid var(--border);
-  border-radius: var(--radius-xl);
-  padding: var(--space-7);
-  box-shadow: var(--shadow-md);
-}
-
-.auth-header {
-  text-align: center;
-  margin-bottom: var(--space-5);
-}
-
-.auth-header .brand-badge {
-  margin: 0 auto var(--space-3);
-}

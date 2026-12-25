@@ -1,3 +1,4 @@
+import { flushBackgroundRequests } from '../../testing/background-requests';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
@@ -25,6 +26,7 @@ describe('KnowledgeAssistantComponent (Phase 8B)', () => {
   });
 
   afterEach(() => {
+    flushBackgroundRequests(httpMock);
     httpMock.verify();
   });
 

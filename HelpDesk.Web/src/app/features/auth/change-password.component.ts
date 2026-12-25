@@ -20,12 +20,10 @@ function passwordsMatch(group: AbstractControl): ValidationErrors | null {
     <div class="auth-centered-page">
       <main class="auth-centered-card" aria-label="Change password">
         <div class="auth-card-brand">
-          <div class="auth-brand-badge" aria-hidden="true">HD</div>
-          <span class="auth-brand-name">Help Desk</span>
+          <span class="wordmark">The HelpDesk</span>
         </div>
 
         <div class="auth-card-header">
-          <p class="auth-eyebrow">{{ forced() ? 'REQUIRED SECURITY STEP' : 'ACCOUNT SECURITY' }}</p>
           <h1>{{ forced() ? 'Set a new password' : 'Change password' }}</h1>
           <p class="auth-card-subtitle">
             @if (forced()) {

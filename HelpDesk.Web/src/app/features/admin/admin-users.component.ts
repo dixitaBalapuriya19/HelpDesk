@@ -18,7 +18,7 @@ interface PendingUserConfirmation {
   template: `
     <div class="page-header">
       <div>
-        <h1>User Management</h1>
+        <h1>Users</h1>
         <p class="subtitle">Create employee accounts, assign roles, and manage account status</p>
       </div>
       <button type="button" class="btn btn-primary" (click)="openCreateForm()">
@@ -153,21 +153,21 @@ interface PendingUserConfirmation {
               @for (u of filteredUsers(); track u.userId) {
                 <tr>
                   <td class="col-user-name"><strong>{{ u.firstName }} {{ u.lastName }}</strong></td>
-                  <td class="col-user-email" [title]="u.email">{{ u.email }}</td>
-                  <td class="col-user-roles">
+                  <td data-label="Email" class="col-user-email" [title]="u.email">{{ u.email }}</td>
+                  <td data-label="Roles" class="col-user-roles">
                     <div class="role-pill-list">
                       @for (role of u.roles; track role) {
                         <span class="pill role-pill">{{ role }}</span>
                       }
                     </div>
                   </td>
-                  <td class="col-user-status">
+                  <td data-label="Status" class="col-user-status">
                     <span class="pill" [class.pill-active]="u.isActive" [class.pill-inactive]="!u.isActive">
                       {{ u.isActive ? 'Active' : 'Inactive' }}
                     </span>
                   </td>
-                  <td class="col-user-created">{{ u.createdAtUtc | date: 'mediumDate' }}</td>
-                  <td class="col-user-actions">
+                  <td data-label="Created" class="col-user-created">{{ u.createdAtUtc | date: 'mediumDate' }}</td>
+                  <td data-label="Actions" class="col-user-actions">
                     <div class="inline-actions user-actions-group">
                       <button type="button" class="btn btn-outline btn-sm" (click)="selectUser(u)">
                         Manage

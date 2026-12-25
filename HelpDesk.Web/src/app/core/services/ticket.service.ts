@@ -5,6 +5,7 @@ import { environment } from '../../../environments/environment';
 import { endOfUtcDay, startOfUtcDay } from '../utils/workflow';
 import {
   AiPriorityRecommendation,
+  Approval,
   ApprovalHistoryResponse,
   AssigneeAvailability,
   AssigneeDashboardSummary,
@@ -181,6 +182,11 @@ export class TicketService {
       `${this.baseUrl}/tickets/${ticketId}/reimbursement`,
       payload
     );
+  }
+
+  /** Admin or the assigned Assignee. The server moves the ticket to Waiting For Approval. */
+  requestApproval(ticketId: string): Observable<Approval> {
+    return this.http.post<Approval>(`${this.baseUrl}/tickets/${ticketId}/approvals`, {});
   }
 
   getTicketApprovals(

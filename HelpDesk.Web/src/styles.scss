@@ -2,6 +2,7 @@
 // HelpDesk Frontend — Global Stylesheet Entry Point
 // ==========================================================================
 
+@use 'styles/fonts';
 @use 'styles/tokens';
 @use 'styles/themes';
 @use 'styles/base';
@@ -14,3 +15,5 @@
 @use 'styles/pages-phase6';
 @use 'styles/pages-phase8';
 @use 'styles/workflow';
+@use 'styles/broadsheet';
+@use 'styles/motion';

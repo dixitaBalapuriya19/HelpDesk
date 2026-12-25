@@ -108,14 +108,14 @@ interface PendingCategoryConfirm {
             @for (cat of filteredCategories(); track cat.id) {
               <tr>
                 <td><strong>{{ cat.name }}</strong></td>
-                <td class="cell-wrap">{{ cat.description || '—' }}</td>
-                <td><span class="pill">{{ cat.subCategories.length }}</span></td>
-                <td>
+                <td data-label="Description" class="cell-wrap">{{ cat.description || '—' }}</td>
+                <td data-label="Subcategories"><span class="pill">{{ cat.subCategories.length }}</span></td>
+                <td data-label="Status">
                   <span class="pill" [class.pill-active]="cat.isActive" [class.pill-inactive]="!cat.isActive">
                     {{ cat.isActive ? 'Active' : 'Inactive' }}
                   </span>
                 </td>
-                <td>
+                <td data-label="Actions">
                   <div class="inline-actions">
                     <button type="button" class="btn btn-outline btn-sm" (click)="openEdit(cat)">Edit</button>
                     <button

@@ -1,5 +1,7 @@
-import { Component, signal } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
+import { startPointerInk } from './core/effects/pointer-ink';
 
 @Component({
   imports: [RouterOutlet],
@@ -9,4 +11,9 @@ import { RouterOutlet } from '@angular/router';
 })
 export class App {
   protected readonly title = signal('HelpDesk.Web');
+
+  constructor() {
+    const stop = startPointerInk(inject(DOCUMENT));
+    inject(DestroyRef).onDestroy(stop);
+  }
 }

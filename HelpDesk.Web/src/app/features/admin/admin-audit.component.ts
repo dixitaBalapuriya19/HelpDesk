@@ -78,11 +78,11 @@ import { AuditLogEntry } from '../../core/models/helpdesk.models';
               @for (entry of items(); track entry.id) {
                 <tr>
                   <td>{{ entry.occurredAtUtc | date: 'yyyy-MM-dd HH:mm:ss' : 'UTC' }}</td>
-                  <td>{{ entry.actorEmail }}</td>
-                  <td>{{ entry.area }}</td>
-                  <td>{{ entry.action }}</td>
-                  <td>{{ entry.targetLabel || entry.targetId }}</td>
-                  <td>{{ entry.summary }}</td>
+                  <td data-label="Who">{{ entry.actorEmail }}</td>
+                  <td data-label="Area">{{ entry.area }}</td>
+                  <td data-label="Action">{{ entry.action }}</td>
+                  <td data-label="Target">{{ entry.targetLabel || entry.targetId }}</td>
+                  <td data-label="Change">{{ entry.summary }}</td>
                 </tr>
               }
             </tbody>

@@ -15,9 +15,9 @@ import {
   TicketStatus,
   TicketTrendReport,
   getReimbursementRequestStatusLabel,
-  getTicketPriorityCssClass,
   getTicketPriorityLabel,
-  getTicketStatusLabel
+  getTicketStatusLabel,
+  Approval
 } from '../../core/models/helpdesk.models';
 import { ReportDateRange } from '../../core/services/admin.service';
 import { validateDateRange } from '../../core/utils/workflow';
@@ -36,13 +36,10 @@ interface DonutSegment {
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink],
   template: `
-    <!-- 1. Welcome and Dashboard Heading -->
-    <div class="welcome-banner">
+    <div class="page-header">
       <div>
-        <h1>Welcome back, {{ authService.currentUser()?.firstName || 'Admin' }}</h1>
-        <p class="subtitle">
-          Executive overview of ticket volume, category distribution, assignee workload, and reimbursement approvals.
-        </p>
+        <h1>{{ headline() }}</h1>
+        <p class="subtitle">{{ deck() }}</p>
         @if (overview()?.fromUtc || overview()?.toUtc) {
           <p class="caption-text">
             Reporting window:
@@ -53,9 +50,8 @@ interface DonutSegment {
         }
       </div>
       <div class="inline-actions">
-        <a routerLink="/admin/assignments" class="btn btn-primary">Assignments</a>
-        <a routerLink="/approvals" class="btn btn-outline">Pending Approvals</a>
-        <a routerLink="/tickets" class="btn btn-outline">All Tickets</a>
+        <a routerLink="/approvals" class="btn btn-primary">Review approvals</a>
+        <a routerLink="/admin/assignments" class="btn">Assign tickets</a>
       </div>
     </div>
 
@@ -66,509 +62,261 @@ interface DonutSegment {
       <div class="alert alert-error">{{ error() }}</div>
     }
 
-    <!-- 2. Executive KPI Cards -->
-    <div class="admin-kpi-grid">
-      @if (overview(); as ov) {
-        <div class="kpi-card kpi-card-highlight">
-          <div class="kpi-card-head">
-            <span class="kpi-label">Total Tickets</span>
-            <span class="kpi-icon-badge icon icon-sm" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6" /></svg>
-            </span>
-          </div>
-          <div class="kpi-value">{{ ov.totalTickets }}</div>
-          <a routerLink="/tickets" class="ticket-link kpi-card-link">View all tickets</a>
-        </div>
-
-        <div class="kpi-card">
-          <div class="kpi-card-head">
-            <span class="kpi-label">Open Tickets</span>
-            <span class="kpi-icon-badge icon icon-sm" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 8v4l3 2" /></svg>
-            </span>
-          </div>
-          <div class="kpi-value">{{ openCount() }}</div>
-        </div>
-
-        <div class="kpi-card">
-          <div class="kpi-card-head">
-            <span class="kpi-label">In Progress</span>
-            <span class="kpi-icon-badge icon icon-sm" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M12 2v4" /><path d="M12 18v4" /><path d="M2 12h4" /><path d="M18 12h4" /></svg>
-            </span>
-          </div>
-          <div class="kpi-value">{{ inProgressCount() }}</div>
-        </div>
-      }
-
-      @if (resolution(); as res) {
-        <div class="kpi-card">
-          <div class="kpi-card-head">
-            <span class="kpi-label">Resolved Tickets</span>
-            <span class="kpi-icon-badge icon icon-sm" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" /></svg>
-            </span>
-          </div>
-          <div class="kpi-value">{{ res.resolvedTicketsCount }}</div>
-        </div>
-      }
-
-      @if (approvals(); as ap) {
-        <div class="kpi-card">
-          <div class="kpi-card-head">
-            <span class="kpi-label">Pending Approvals</span>
-            <span class="kpi-icon-badge icon icon-sm" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2" /><path d="M2 10h20" /></svg>
-            </span>
-          </div>
-          <div class="kpi-value">{{ ap.pendingCount }}</div>
-          <a routerLink="/approvals" class="ticket-link kpi-card-link">Open Approvals</a>
-        </div>
-      }
-
-      @if (assignments(); as asg) {
-        <div class="kpi-card">
-          <div class="kpi-card-head">
-            <span class="kpi-label">Active Assignees</span>
-            <span class="kpi-icon-badge icon icon-sm" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /></svg>
-            </span>
-          </div>
-          <div class="kpi-value">{{ asg.assigneeWorkloads.length }}</div>
-          <a routerLink="/admin/availability" class="ticket-link kpi-card-link">
-            {{ availableAssigneesCount() }} available · {{ asg.unassignedTickets }} unassigned
-          </a>
-        </div>
-      }
-    </div>
-
-    <!-- Date window applied to every report below -->
     <div class="card filter-bar report-range-filter" aria-label="Reporting date range">
       <label class="filter-date">
-        <span class="meta-text">From</span>
+        <span class="meta-text">Report from</span>
         <input type="date" [(ngModel)]="rangeFrom" aria-label="Report start date" />
       </label>
       <label class="filter-date">
-        <span class="meta-text">To</span>
+        <span class="meta-text">Report to</span>
         <input type="date" [(ngModel)]="rangeTo" aria-label="Report end date" />
       </label>
       <div class="filter-actions">
-        <button type="button" class="btn btn-primary" (click)="applyRange()" [disabled]="loading()">Apply range</button>
-        <button type="button" class="btn btn-outline" (click)="clearRange()" [disabled]="loading()">All time</button>
+        <button type="button" class="btn" (click)="applyRange()" [disabled]="loading()">Apply range</button>
+        <button type="button" class="btn" (click)="clearRange()" [disabled]="loading()">All time</button>
       </div>
     </div>
     @if (rangeError()) {
       <div class="alert alert-error">{{ rangeError() }}</div>
     }
-
-    <!-- Ticket trend: daily created vs resolved -->
-    <div class="card analytics-card" data-testid="ticket-trend">
-      <div class="analytics-card-head">
-        <h2>Ticket Trend</h2>
-        @if (trend(); as t) {
-          <span class="meta-text">
-            {{ t.totalCreated }} created · {{ t.totalResolved }} resolved · {{ t.points.length }} days
-          </span>
-        }
-      </div>
-      @if (loading() && !trend()) {
-        <div class="loading-state"><span class="spinner" aria-hidden="true"></span><span>Loading trend...</span></div>
-      } @else if (trend(); as t) {
-        @if (t.totalCreated === 0 && t.totalResolved === 0) {
-          <div class="empty-state">
-            <p class="empty-state-title">No ticket activity in this window</p>
-            <p class="empty-state-description">Widen the date range to see volume over time.</p>
-          </div>
-        } @else {
-          <svg
-            class="trend-chart"
-            role="img"
-            [attr.viewBox]="'0 0 ' + chartWidth + ' ' + chartHeight"
-            preserveAspectRatio="none"
-            aria-label="Bars show tickets created per day. Inner bars show tickets resolved per day."
-          >
-            @for (bar of trendBars(); track bar.date) {
-              <rect
-                [attr.x]="bar.x"
-                [attr.y]="bar.createdY"
-                [attr.width]="bar.width"
-                [attr.height]="bar.createdHeight"
-                class="trend-created"
-              >
-                <title>{{ bar.date }}: {{ bar.createdCount }} created, {{ bar.resolvedCount }} resolved</title>
-              </rect>
-              @if (bar.resolvedCount > 0) {
-                <rect
-                  [attr.x]="bar.x + bar.width * 0.25"
-                  [attr.y]="bar.resolvedY"
-                  [attr.width]="bar.width * 0.5"
-                  [attr.height]="bar.resolvedHeight"
-                  class="trend-resolved"
-                />
-              }
-            }
-          </svg>
-          <div class="trend-axis meta-text">
-            <span>{{ t.points[0]?.date }}</span>
-            <span>{{ t.points[t.points.length - 1]?.date }}</span>
-          </div>
-        }
-      } @else {
-        <div class="empty-state">
-          <p class="empty-state-title">Trend unavailable</p>
-          <p class="empty-state-description">The ticket trend could not be loaded for this window.</p>
-        </div>
-      }
-    </div>
-
-    <!-- Reimbursement totals and status distribution -->
-    <div class="card analytics-card" data-testid="reimbursement-summary">
-      <div class="analytics-card-head">
-        <h2>Reimbursements</h2>
-        <a routerLink="/admin/reimbursements" class="ticket-link">Open reimbursement list</a>
-      </div>
-      @if (loading() && !reimbursements()) {
-        <div class="loading-state"><span class="spinner" aria-hidden="true"></span><span>Loading reimbursements...</span></div>
-      } @else if (reimbursements(); as rb) {
-        <div class="admin-kpi-grid">
-          <div class="kpi-card">
-            <span class="kpi-label">Reimbursements</span>
-            <div class="kpi-value">{{ rb.totalCount }}</div>
-          </div>
-          <div class="kpi-card">
-            <span class="kpi-label">Total Requested</span>
-            <div class="kpi-value">{{ rb.totalRequestedAmount | currency: 'INR' : 'symbol' : '1.2-2' }}</div>
-          </div>
-          <div class="kpi-card">
-            <span class="kpi-label">Total Approved</span>
-            <div class="kpi-value">{{ rb.totalApprovedAmount | currency: 'INR' : 'symbol' : '1.2-2' }}</div>
-          </div>
-        </div>
-        @if (rb.totalCount === 0) {
-          <div class="empty-state">
-            <p class="empty-state-title">No reimbursements in this window</p>
-            <p class="empty-state-description">Reimbursements created in the selected dates will appear here.</p>
-          </div>
-        } @else {
-          <ul class="status-distribution" aria-label="Reimbursements by request status">
-            @for (row of reimbursementShares(); track row.status) {
-              <li>
-                <span class="status-distribution-label">{{ row.label }}</span>
-                <span class="status-distribution-bar" aria-hidden="true">
-                  <span class="status-distribution-fill" [style.width.%]="row.percent"></span>
-                </span>
-                <span class="meta-text">{{ row.count }} ({{ row.percent }}%)</span>
-              </li>
-            }
-          </ul>
-        }
-      } @else {
-        <div class="empty-state">
-          <p class="empty-state-title">Reimbursement summary unavailable</p>
-          <p class="empty-state-description">The reimbursement totals could not be loaded for this window.</p>
-        </div>
-      }
-    </div>
-
-    <div class="card quick-nav-card">
-      <div class="panel-header" style="margin-bottom: var(--space-3);">
-        <h3>Quick Management</h3>
-      </div>
-      <div class="inline-actions">
-        <a routerLink="/admin/users" class="btn btn-outline btn-sm">User Management</a>
-        <a routerLink="/admin/categories" class="btn btn-outline btn-sm">Category Management</a>
-        <a routerLink="/admin/subcategories" class="btn btn-outline btn-sm">Subcategory Management</a>
-        <a routerLink="/admin/availability" class="btn btn-outline btn-sm">Assignee Availability</a>
-      </div>
-    </div>
-
-    <!-- 3. Ticket Status and Priority Analytics -->
-    @if (overview(); as ov) {
-      <div class="admin-section-grid">
-        <div class="card">
-          <div class="panel-header">
-            <h3>Ticket Status Distribution</h3>
-            <span class="meta-text">{{ ov.totalTickets }} total</span>
-          </div>
-
-          @if (ov.totalTickets === 0) {
-            <div class="empty-state">
-              <p class="empty-state-title">No tickets recorded</p>
-              <p class="empty-state-description">Status distribution will appear once tickets are created.</p>
-            </div>
-          } @else {
-            <div class="donut-chart-wrap">
-              <svg class="donut-svg" viewBox="0 0 120 120" role="img" aria-label="Ticket status distribution chart">
-                <circle class="donut-track" cx="60" cy="60" r="44"></circle>
-                @for (seg of statusSegments(); track seg.label) {
-                  <circle
-                    class="donut-segment"
-                    [class.is-active]="hoveredSegment()?.label === seg.label"
-                    [class.is-dimmed]="hoveredSegment() && hoveredSegment()?.label !== seg.label"
-                    cx="60"
-                    cy="60"
-                    r="44"
-                    [attr.stroke]="seg.color"
-                    [attr.stroke-dasharray]="seg.dashArray"
-                    [attr.stroke-dashoffset]="seg.dashOffset"
-                    transform="rotate(-90 60 60)"
-                    (mouseenter)="hoveredSegment.set(seg)"
-                    (mouseleave)="hoveredSegment.set(null)"
-                  >
-                    <title>{{ seg.label }}: {{ seg.count }} ({{ seg.percent }}%)</title>
-                  </circle>
-                }
-                <text x="60" y="56" text-anchor="middle" class="donut-center-count">
-                  {{ hoveredSegment() ? hoveredSegment()!.count : ov.totalTickets }}
-                </text>
-                <text x="60" y="72" text-anchor="middle" class="donut-center-label">
-                  {{ hoveredSegment() ? hoveredSegment()!.label : 'Total' }}
-                </text>
-              </svg>
-
-              <div class="donut-legend">
-                @for (seg of statusSegments(); track seg.label) {
-                  <div
-                    class="donut-legend-item"
-                    [class.is-active]="hoveredSegment()?.label === seg.label"
-                    (mouseenter)="hoveredSegment.set(seg)"
-                    (mouseleave)="hoveredSegment.set(null)"
-                  >
-                    <span class="donut-legend-left">
-                      <span class="legend-dot" [style.background]="seg.color"></span>
-                      <span>{{ seg.label }}</span>
-                    </span>
-                    <span class="donut-legend-values">
-                      <strong>{{ seg.count }}</strong>
-                      <span class="meta-text">{{ seg.percent }}%</span>
-                    </span>
-                  </div>
-                }
-              </div>
-            </div>
-          }
-        </div>
-
-        <div class="card">
-          <div class="panel-header">
-            <h3>Priority Distribution</h3>
-            <span class="meta-text">{{ ov.totalTickets }} total</span>
-          </div>
-
-          @if (ov.byPriority.length === 0) {
-            <div class="empty-state">
-              <p class="empty-state-title">No priority data</p>
-              <p class="empty-state-description">Priority counts will appear once tickets exist.</p>
-            </div>
-          } @else {
-            <div class="priority-bars">
-              @for (p of orderedPriorities(); track p.priority) {
-                <div class="priority-bar-row" [class.is-empty]="p.count === 0">
-                  <div class="priority-bar-header">
-                    <span class="pill" [ngClass]="priorityCssClass(p.priority)">
-                      {{ priorityLabel(p.priority) }}
-                    </span>
-                    <span class="bar-metric-values">
-                      <strong>{{ p.count }}</strong>
-                      <span class="meta-text">{{ percentOf(p.count, ov.totalTickets) }}%</span>
-                    </span>
-                  </div>
-                  <div class="priority-bar-track">
-                    <div
-                      class="priority-bar-fill"
-                      [ngClass]="priorityBarClass(p.priority)"
-                      [style.width.%]="percentOf(p.count, ov.totalTickets)"
-                    ></div>
-                  </div>
-                </div>
-              }
-            </div>
-          }
-        </div>
-      </div>
-    }
-
-    <!-- 4. Category Distribution -->
-    <div class="admin-section-grid">
-      <div class="card">
-        <div class="panel-header">
-          <h3>Category Distribution</h3>
-          <span class="meta-text">{{ categoryGroups().length }} categories</span>
-        </div>
-
-        @if (categoryGroups().length === 0) {
-          <div class="empty-state">
-            <p class="empty-state-title">No category data</p>
-            <p class="empty-state-description">Category ticket totals will appear here.</p>
-          </div>
-        } @else {
-          <div class="admin-bar-list">
-            @for (cat of categoryGroups(); track cat.categoryId) {
-              <div class="admin-bar-row">
-                <div class="admin-bar-header">
-                  <span>{{ cat.categoryName }}</span>
-                  <strong>{{ cat.totalTickets }}</strong>
-                </div>
-                <div class="admin-bar-track">
-                  <div
-                    class="admin-bar-fill"
-                    [style.width.%]="percentOf(cat.totalTickets, maxCategoryTickets())"
-                  ></div>
-                </div>
-              </div>
-            }
-          </div>
-        }
-      </div>
-
-      <div class="card table-card">
-        <div class="panel-header">
-          <h3>Top Subcategories</h3>
-          <span class="meta-text">{{ flattenedCategories().length }} total</span>
-        </div>
-        <table>
-          <thead>
-            <tr>
-              <th>Category</th>
-              <th>Subcategory</th>
-              <th class="col-numeric">Tickets</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (row of flattenedCategories(); track row.subCategoryId) {
-              <tr>
-                <td>{{ row.categoryName }}</td>
-                <td>{{ row.subCategoryName }}</td>
-                <td class="col-numeric"><strong>{{ row.ticketCount }}</strong></td>
-              </tr>
-            } @empty {
-              <tr>
-                <td colspan="3" class="meta-text">No category ticket counts available.</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    <!-- 5. Assignee Workload & 6. Reimbursement Approval + 7. Resolution Performance -->
-    <div class="admin-section-grid">
-      @if (assignments(); as asg) {
-        <div class="card table-card">
-          <div class="panel-header">
-            <div>
-              <h3>Assignee Workload</h3>
-              <p class="meta-text">
-                {{ asg.assignedTickets }} assigned · {{ asg.unassignedTickets }} unassigned
-              </p>
-            </div>
-            <a routerLink="/admin/assignments" class="ticket-link">Review Unassigned</a>
-          </div>
-          <table>
-            <thead>
-              <tr>
-                <th>Assignee</th>
-                <th>Status</th>
-                <th>Open Workload</th>
-                <th>Assigned in Period</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (w of asg.assigneeWorkloads; track w.assigneeId) {
-                <tr>
-                  <td>{{ w.assigneeName }}</td>
-                  <td>
-                    <span class="pill" [class.pill-active]="w.isAvailable" [class.pill-inactive]="!w.isAvailable">
-                      {{ w.isAvailable ? 'Available' : 'Unavailable' }}
-                    </span>
-                  </td>
-                  <td><strong>{{ w.openWorkloadCount }}</strong></td>
-                  <td>{{ w.assignedInPeriodCount }}</td>
-                </tr>
-              } @empty {
-                <tr>
-                  <td colspan="4" class="meta-text">No active Assignees found.</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-      }
-
-      <div class="card">
-        @if (approvals(); as ap) {
-          <div class="panel-header">
-            <div>
-              <h3>Reimbursement Approval Overview</h3>
-              <p class="meta-text">{{ ap.totalApprovals }} total approval requests</p>
-            </div>
-            <a routerLink="/approvals" class="btn btn-outline btn-sm">Open Approvals</a>
-          </div>
-
-          <div class="approval-tiles">
-            <div class="approval-tile">
-              <div class="approval-tile-label">Pending</div>
-              <div class="approval-tile-value">{{ ap.pendingCount }}</div>
-            </div>
-            <div class="approval-tile">
-              <div class="approval-tile-label">Approved</div>
-              <div class="approval-tile-value">{{ ap.approvedCount }}</div>
-            </div>
-            <div class="approval-tile">
-              <div class="approval-tile-label">Rejected</div>
-              <div class="approval-tile-value">{{ ap.rejectedCount }}</div>
-            </div>
-          </div>
-        }
-
-        @if (resolution(); as res) {
-          <hr class="divider" />
-          <h3>Resolution Performance</h3>
-          <div class="resolution-tiles" style="margin-bottom: var(--space-4);">
-            <div class="approval-tile">
-              <div class="approval-tile-label">Resolved Tickets</div>
-              <div class="approval-tile-value">{{ res.resolvedTicketsCount }}</div>
-            </div>
-            <div class="approval-tile">
-              <div class="approval-tile-label">Avg Resolution Time (hrs)</div>
-              <div class="approval-tile-value">
-                {{ res.averageResolutionHours != null ? (res.averageResolutionHours | number: '1.1-1') : 'N/A' }}
-              </div>
-            </div>
-          </div>
-        }
-
-        <hr class="divider" />
-        <h3>Reimbursement Approval Threshold (INR)</h3>
-        <p class="meta-text">
-          Reimbursements strictly above this threshold require Admin approval before resolution.
-        </p>
     @if (loading()) {
-      <div class="card loading-state" style="margin-bottom: 16px;">
+      <div class="loading-state">
         <span class="spinner" aria-hidden="true"></span>
         <span>Loading dashboard analytics...</span>
       </div>
     }
 
-    <div class="inline-actions">
-          <input
-            type="number"
-            min="0"
-            step="100"
-            [(ngModel)]="thresholdAmount"
-            [disabled]="thresholdSaving()"
-            aria-label="Approval threshold amount"
-          />
-          <button
-            type="button"
-            class="btn btn-primary"
-            [disabled]="thresholdSaving()"
-            (click)="saveThreshold()"
-          >
-            {{ thresholdSaving() ? 'Saving...' : 'Update Threshold' }}
-          </button>
+    <div class="figures" style="--n: 6">
+      @if (overview(); as ov) {
+        <div class="figure"><b>{{ ov.totalTickets }}</b><a routerLink="/tickets">Total tickets</a></div>
+        <div class="figure"><b>{{ openCount() }}</b><span>Open</span></div>
+        <div class="figure"><b>{{ inProgressCount() }}</b><span>In progress</span></div>
+      }
+      @if (resolution(); as res) {
+        <div class="figure"><b>{{ res.resolvedTicketsCount }}</b><span>Resolved tickets</span></div>
+      }
+      @if (approvals(); as ap) {
+        <div class="figure"><b>{{ ap.pendingCount }}</b><a routerLink="/approvals">Pending Approvals</a></div>
+      }
+      @if (resolution(); as res) {
+        <div class="figure">
+          <b>{{ res.averageResolutionHours != null ? (res.averageResolutionHours | number: '1.1-1') + ' h' : 'N/A' }}</b>
+          <span>Average resolution time</span>
         </div>
+      }
+    </div>
+
+    <div class="columns fill">
+      <div>
+        <section class="block">
+          <div class="section-head">
+            <h2>Waiting for approval</h2>
+            <a routerLink="/approvals" class="ticket-link">Open approvals</a>
+          </div>
+          <div class="table-card">
+            <table>
+              <thead><tr><th>Ticket</th><th>Requested by</th><th>Requested</th></tr></thead>
+              <tbody>
+                @for (a of pendingApprovals(); track a.id) {
+                  <tr>
+                    <td><a [routerLink]="['/tickets', a.ticketId]" class="ticket-link">{{ a.ticketNumber }}</a><div>{{ a.ticketTitle }}</div></td>
+                    <td data-label="Requested by">{{ a.requestedByName }}</td>
+                    <td data-label="Requested">{{ a.requestedAtUtc | date: 'medium' }}</td>
+                  </tr>
+                } @empty {
+                  <tr><td colspan="3" class="meta-text">No approval requests are waiting.</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="block" data-testid="ticket-trend">
+          <div class="section-head">
+            <h2>Created and resolved</h2>
+            @if (trend(); as t) {
+              <span class="meta-text">{{ t.totalCreated }} created · {{ t.totalResolved }} resolved · {{ t.points.length }} days</span>
+            }
+          </div>
+          @if (loading() && !trend()) {
+            <div class="loading-state"><span class="spinner" aria-hidden="true"></span><span>Loading trend...</span></div>
+          } @else if (trend(); as t) {
+            @if (t.totalCreated === 0 && t.totalResolved === 0) {
+              <div class="empty-state">
+                <p class="empty-state-title">No ticket activity in this window</p>
+                <p class="empty-state-description">Widen the date range to see volume over time.</p>
+              </div>
+            } @else {
+              <div class="trend-legend" aria-hidden="true"><span class="key-created">Created</span><span class="key-resolved">Resolved</span></div>
+              <div class="trend-plot">
+                <div class="trend-scale" aria-hidden="true"><span>{{ trendMax() }}</span><span>{{ trendMax() / 2 | number: '1.0-1' }}</span><span>0</span></div>
+                <svg class="trend-chart" role="img" [attr.viewBox]="'0 -4 ' + chartWidth + ' ' + (chartHeight + 8)" preserveAspectRatio="none" aria-label="Lines show tickets created (solid) and resolved (dashed) per day.">
+                <line class="trend-grid" x1="0" [attr.x2]="chartWidth" y1="0" y2="0" />
+                <line class="trend-grid" x1="0" [attr.x2]="chartWidth" [attr.y1]="chartHeight / 2" [attr.y2]="chartHeight / 2" />
+                <line class="trend-grid" x1="0" [attr.x2]="chartWidth" [attr.y1]="chartHeight" [attr.y2]="chartHeight" />
+                <polygon class="trend-area" [attr.points]="createdArea()" />
+                <polyline class="trend-created" [attr.points]="createdLine()" />
+                <polyline class="trend-resolved" [attr.points]="resolvedLine()" />
+                @for (bar of trendBars(); track bar.date) {
+                  <rect class="trend-hit" [attr.x]="bar.x" y="0" [attr.width]="bar.width" [attr.height]="chartHeight">
+                    <title>{{ bar.date }}: {{ bar.createdCount }} created, {{ bar.resolvedCount }} resolved</title>
+                  </rect>
+                }
+              </svg>
+              </div>
+              <div class="trend-axis meta-text">
+                <span>{{ t.points[0]?.date }}</span>
+                <span>{{ t.points[t.points.length - 1]?.date }}</span>
+              </div>
+              <details class="trend-table">
+                <summary>View as table</summary>
+                <table>
+                  <thead><tr><th>Day</th><th>Created</th><th>Resolved</th></tr></thead>
+                  <tbody>
+                    @for (p of t.points; track p.date) {
+                      <tr><td>{{ p.date }}</td><td data-label="Created">{{ p.createdCount }}</td><td data-label="Resolved">{{ p.resolvedCount }}</td></tr>
+                    }
+                  </tbody>
+                </table>
+              </details>
+            }
+          } @else {
+            <div class="empty-state">
+              <p class="empty-state-title">Trend unavailable</p>
+              <p class="empty-state-description">The ticket trend could not be loaded for this window.</p>
+            </div>
+          }
+        </section>
+
       </div>
+
+      <div>
+        <section class="block" data-testid="reimbursement-summary">
+          <div class="section-head">
+            <h2>Money</h2>
+            <a routerLink="/admin/reimbursements" class="ticket-link">Reimbursements</a>
+          </div>
+          @if (loading() && !reimbursements()) {
+            <div class="loading-state"><span class="spinner" aria-hidden="true"></span><span>Loading reimbursements...</span></div>
+          } @else if (reimbursements(); as rb) {
+            <dl class="kv">
+              <dt>Reimbursement claims</dt><dd>{{ rb.totalCount }}</dd>
+              <dt>Total requested</dt><dd>{{ rb.totalRequestedAmount | currency: 'INR' : 'symbol' : '1.2-2' }}</dd>
+              <dt>Total approved</dt><dd>{{ rb.totalApprovedAmount | currency: 'INR' : 'symbol' : '1.2-2' }}</dd>
+              @if (approvals(); as ap) {
+                <dt>Approvals pending / approved / rejected</dt><dd>{{ ap.pendingCount }} / {{ ap.approvedCount }} / {{ ap.rejectedCount }}</dd>
+              }
+            </dl>
+            @if (rb.totalCount > 0) {
+              <ul class="bar-rows" aria-label="Reimbursements by request status">
+                @for (row of reimbursementShares(); track row.status) {
+                  <li class="bar-row"><span>{{ row.label }}</span><i aria-hidden="true" [style.width.%]="row.percent"></i><b>{{ row.count }} ({{ row.percent }}%)</b></li>
+                }
+              </ul>
+            }
+          } @else {
+            <div class="empty-state">
+              <p class="empty-state-title">Reimbursement summary unavailable</p>
+              <p class="empty-state-description">The reimbursement totals could not be loaded for this window.</p>
+            </div>
+          }
+
+          <div class="threshold-form">
+            <div class="field">
+              <label for="threshold">Approval threshold (INR)</label>
+              <input id="threshold" type="number" min="0" step="100" [(ngModel)]="thresholdAmount" [disabled]="thresholdSaving()" />
+            </div>
+            <button type="button" class="btn" [disabled]="thresholdSaving()" (click)="saveThreshold()">
+              {{ thresholdSaving() ? 'Saving...' : 'Update threshold' }}
+            </button>
+          </div>
+          <p class="meta-text">Reimbursements strictly above this threshold require Admin approval before resolution.</p>
+        </section>
+      </div>
+    </div>
+
+    @if (assignments(); as asg) {
+          <section class="block">
+            <div class="section-head">
+              <h2>Workload</h2>
+              <a routerLink="/admin/assignments" class="ticket-link">Review unassigned</a>
+            </div>
+            <p class="meta-text">
+              {{ asg.assignedTickets }} assigned · {{ asg.unassignedTickets }} unassigned ·
+              {{ availableAssigneesCount() }} of {{ asg.assigneeWorkloads.length }} assignees available
+            </p>
+            <div class="table-card">
+              <table>
+                <thead><tr><th>Assignee</th><th>Availability</th><th>Open workload</th><th class="col-numeric">Assigned in period</th></tr></thead>
+                <tbody>
+                  @for (w of asg.assigneeWorkloads; track w.assigneeId) {
+                    <tr>
+                      <td><strong>{{ w.assigneeName }}</strong></td>
+                      <td data-label="Availability">
+                        <span class="pill" [class.pill-active]="w.isAvailable" [class.pill-inactive]="!w.isAvailable">{{ w.isAvailable ? 'Available' : 'Unavailable' }}</span>
+                      </td>
+                      <td data-label="Open workload"><span class="bar-cell"><i aria-hidden="true" [style.width.px]="(w.openWorkloadCount / maxWorkload()) * 80"></i>{{ w.openWorkloadCount }}</span></td>
+                      <td data-label="Assigned in period" class="col-numeric">{{ w.assignedInPeriodCount }}</td>
+                    </tr>
+                  } @empty {
+                    <tr><td colspan="4" class="meta-text">No active Assignees found.</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </section>
+        }
+
+    <div class="breakdowns">
+      <div>
+        <section class="block">
+          <div class="section-head"><h2>By subcategory</h2><span class="meta-text">{{ flattenedCategories().length }} total</span></div>
+          <ul class="bar-rows">
+            @for (row of usedSubCategories(); track row.subCategoryId) {
+              <li class="bar-row" [attr.title]="row.categoryName"><span>{{ row.subCategoryName }}</span><i aria-hidden="true" [style.width.%]="percentOf(row.ticketCount, maxSubCategoryTickets())"></i><b>{{ row.ticketCount }}</b></li>
+            } @empty {
+              <li class="meta-text">{{ flattenedCategories().length ? 'No tickets in any subcategory yet.' : 'No category ticket counts available.' }}</li>
+            }
+          </ul>
+          @if (unusedSubCategories()) {
+            <p class="meta-text unused-note">No tickets: {{ unusedSubCategories() }}.</p>
+          }
+        </section>
+      </div>
+      @if (overview(); as ov) {
+        <div>
+          <section class="block">
+            <div class="section-head"><h2>By status</h2><span class="meta-text">{{ ov.totalTickets }} total</span></div>
+            <ul class="bar-rows">
+              @for (seg of statusSegments(); track seg.label) {
+                <li class="bar-row"><span>{{ seg.label }}</span><i aria-hidden="true" [style.width.%]="seg.percent"></i><b>{{ seg.count }} ({{ seg.percent }}%)</b></li>
+              } @empty {
+                <li class="meta-text">Status distribution will appear once tickets are created.</li>
+              }
+            </ul>
+          </section>
+          <section class="block">
+          <div class="section-head"><h2>By category</h2></div>
+          <ul class="bar-rows">
+            @for (cat of categoryGroups(); track cat.categoryId) {
+              <li class="bar-row"><span>{{ cat.categoryName }}</span><i aria-hidden="true" [style.width.%]="percentOf(cat.totalTickets, maxCategoryTickets())"></i><b>{{ cat.totalTickets }}</b></li>
+            } @empty {
+              <li class="meta-text">Category ticket totals will appear here.</li>
+            }
+          </ul>
+        </section>
+        </div>
+        <div>
+          <section class="block">
+            <div class="section-head"><h2>By priority</h2></div>
+            <ul class="bar-rows">
+              @for (p of orderedPriorities(); track p.priority) {
+                <li class="bar-row"><span>{{ priorityLabel(p.priority) }}</span><i aria-hidden="true" [style.width.%]="percentOf(p.count, ov.totalTickets)"></i><b>{{ p.count }} ({{ percentOf(p.count, ov.totalTickets) }}%)</b></li>
+              }
+            </ul>
+          </section>
+        </div>
+      }
     </div>
   `
 })
@@ -578,7 +326,6 @@ export class AdminDashboardComponent implements OnInit {
 
   readonly statusLabel = getTicketStatusLabel;
   readonly priorityLabel = getTicketPriorityLabel;
-  readonly priorityCssClass = getTicketPriorityCssClass;
 
   readonly overview = signal<AdminTicketOverviewReport | null>(null);
   readonly categoryReport = signal<CategoryTicketReport | null>(null);
@@ -589,7 +336,6 @@ export class AdminDashboardComponent implements OnInit {
   readonly error = signal<string | null>(null);
   readonly loading = signal(false);
   readonly thresholdSaving = signal(false);
-  readonly hoveredSegment = signal<DonutSegment | null>(null);
 
   readonly trend = signal<TicketTrendReport | null>(null);
   readonly reimbursements = signal<ReimbursementSummaryReport | null>(null);
@@ -605,7 +351,7 @@ export class AdminDashboardComponent implements OnInit {
   readonly trendBars = computed(() => {
     const points = this.trend()?.points ?? [];
     if (points.length === 0) return [];
-    const max = Math.max(1, ...points.map((p) => p.createdCount));
+    const max = this.trendMax();
     const slot = this.chartWidth / points.length;
     const barWidth = Math.max(2, slot * 0.6);
     return points.map((p, i) => {
@@ -728,24 +474,47 @@ export class AdminDashboardComponent implements OnInit {
       .sort((a, b) => b.ticketCount - a.ticketCount);
   });
 
+  readonly pendingApprovals = signal<Approval[]>([]);
+
+  readonly usedSubCategories = computed(() =>
+    this.flattenedCategories().filter((row) => row.ticketCount > 0)
+  );
+  readonly unusedSubCategories = computed(() =>
+    this.flattenedCategories().filter((row) => row.ticketCount === 0).map((row) => row.subCategoryName).join(', ')
+  );
+  readonly maxSubCategoryTickets = computed(() => Math.max(1, ...this.flattenedCategories().map((row) => row.ticketCount)));
+  readonly trendMax = computed(() =>
+    Math.max(1, ...(this.trend()?.points ?? []).flatMap((p) => [p.createdCount, p.resolvedCount]))
+  );
+  readonly maxWorkload = computed(() => Math.max(1, ...(this.assignments()?.assigneeWorkloads ?? []).map((w) => w.openWorkloadCount)));
+  readonly createdArea = computed(() => {
+    const bars = this.trendBars();
+    if (!bars.length) return '';
+    const first = bars[0].x + bars[0].width / 2;
+    const last = bars[bars.length - 1].x + bars[bars.length - 1].width / 2;
+    return `${first},${this.chartHeight} ${this.createdLine()} ${last},${this.chartHeight}`;
+  });
+  readonly createdLine = computed(() => this.trendBars().map((b) => `${b.x + b.width / 2},${b.createdY}`).join(' '));
+  readonly resolvedLine = computed(() => this.trendBars().map((b) => `${b.x + b.width / 2},${b.resolvedY}`).join(' '));
+
+  readonly headline = computed(() => {
+    const pending = this.approvals()?.pendingCount;
+    if (pending === undefined) return 'Overview';
+    if (pending === 0) return 'No approvals are waiting.';
+    return `${pending} ${pending === 1 ? 'approval is' : 'approvals are'} waiting.`;
+  });
+
+  readonly deck = computed(() => {
+    const asg = this.assignments();
+    if (!asg) return 'Ticket volume, workload and reimbursement approvals.';
+    const away = asg.assigneeWorkloads.length - this.availableAssigneesCount();
+    return `${asg.unassignedTickets} unassigned ${asg.unassignedTickets === 1 ? 'ticket' : 'tickets'} and ${away} unavailable ${away === 1 ? 'assignee' : 'assignees'}.`;
+  });
+
   thresholdAmount = 10000;
 
   percentOf(value: number, total: number): number {
     return total > 0 ? Math.round((value / total) * 100) : 0;
-  }
-
-  priorityBarClass(priority: TicketPriority): string {
-    switch (priority) {
-      case TicketPriority.Critical:
-        return 'priority-bar-critical';
-      case TicketPriority.High:
-        return 'priority-bar-high';
-      case TicketPriority.Medium:
-        return 'priority-bar-medium';
-      case TicketPriority.Low:
-      default:
-        return 'priority-bar-low';
-    }
   }
 
   ngOnInit(): void {
@@ -777,6 +546,11 @@ export class AdminDashboardComponent implements OnInit {
     const range = this.appliedRange();
     this.loading.set(true);
     this.error.set(null);
+    // Independent of the report range: the queue of decisions still to make.
+    this.adminService.getPendingApprovals(1, 5).subscribe({
+      next: (res) => this.pendingApprovals.set(res.items ?? []),
+      error: () => this.pendingApprovals.set([])
+    });
     let pending = 8;
     const markSettled = (): void => {
       pending--;

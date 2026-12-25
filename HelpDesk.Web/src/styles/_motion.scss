@@ -1,0 +1,73 @@
+// Motion, in the publication's own vocabulary: rules are drawn, lines are set, ink follows the pointer.
+// Everything that moves sits inside the no-preference query, so reduced motion gets a still page.
+
+.pointer-ink { display: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  // Page arrival. Fill mode is "backwards" so no transform lingers to trap fixed children.
+  .main-content .page-header h1,
+  .main-content .headline h1 { animation: set-line 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+  .main-content .page-header .subtitle,
+  .main-content .headline .byline { animation: set-line 0.55s 0.08s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+  .page-header h1::before { animation: draw-rule 0.6s 0.15s ease-out backwards; transform-origin: left; }
+  .figures { animation: fade-in 0.5s 0.1s ease-out backwards; }
+  .columns, .article, .main-content > * > section.block { animation: fade-in 0.6s 0.18s ease-out backwards; }
+  .track > span.done, .track > span.now, .track > span.stop { animation: wipe-in 0.6s ease-out backwards; }
+  .track > span:nth-child(2) { animation-delay: 0.18s; }
+  .track > span:nth-child(3) { animation-delay: 0.36s; }
+  .track > span:nth-child(4) { animation-delay: 0.54s; }
+  .bar-row i { animation: draw-rule 0.7s 0.2s ease-out backwards; transform-origin: left; }
+  .trend-created { stroke-dasharray: 3000; animation: draw-stroke 1.4s ease-out backwards; }
+
+  // Loading: a page being typeset, in place of the spinner
+  .loading-state:not(:has(.spinner-sm)) { flex-direction: column; align-items: stretch; gap: var(--space-4); }
+  .loading-state:not(:has(.spinner-sm)) .spinner {
+    width: 100%; height: 76px; border: 0; border-radius: 0; animation: typeset 1.3s linear infinite;
+    background:
+      linear-gradient(90deg, transparent 0 35%, var(--surface) 50%, transparent 65% 100%) 0 0 / 300% 100%,
+      linear-gradient(var(--line-strong), var(--line-strong)) 0 0 / 100% 2px no-repeat,
+      linear-gradient(var(--border), var(--border)) 0 20px / 62% 16px no-repeat,
+      linear-gradient(var(--border), var(--border)) 0 48px / 88% 8px no-repeat,
+      linear-gradient(var(--border), var(--border)) 0 66px / 74% 8px no-repeat;
+  }
+
+  // Sign-in front page
+  .door-front .wordmark { animation: fade-in 0.6s backwards; }
+  .door-front h1 { animation: reveal 0.9s 0.15s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+  .door-front p { animation: set-line 0.7s 0.55s ease-out backwards; }
+  .door-promise { border-top: 0; position: relative; }
+  .door-promise::before { content: ''; position: absolute; inset: 0 0 auto; height: 2px; background: var(--line-strong); transform-origin: left; animation: draw-rule 0.9s 0.7s ease-out backwards; }
+  .door-promise li { animation: set-line 0.6s ease-out backwards; }
+  .door-promise li:nth-child(1) { animation-delay: 1.0s; }
+  .door-promise li:nth-child(2) { animation-delay: 1.15s; }
+  .door-promise li:nth-child(3) { animation-delay: 1.3s; }
+  .door-form > * { animation: set-line 0.6s 0.25s ease-out backwards; }
+
+  // Hover response
+  .btn { transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease; }
+  .btn:not(:disabled):hover { transform: translateY(-1px); box-shadow: 0 6px 14px -8px var(--text); }
+  .btn:not(:disabled):active { transform: none; box-shadow: none; }
+
+  // Cursor shadow: a soft pool of ink under the pointer (only where there is a mouse)
+  @media (hover: hover) and (pointer: fine) {
+    .pointer-ink {
+      display: block; position: fixed; top: 0; left: 0; width: 420px; height: 420px; margin: -210px 0 0 -210px;
+      pointer-events: none; z-index: 2000; opacity: 0; transition: opacity 0.3s; border-radius: 50%;
+      background: radial-gradient(circle, color-mix(in srgb, var(--color-primary) 13%, transparent), transparent 62%);
+    }
+    .pointer-ink.is-on { opacity: 1; }
+
+    .figure, .entry, .door-promise li { transition: background-color 0.2s; }
+    .figure:hover, .entry:hover, .door-front:hover {
+      background-image: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--color-primary) 10%, transparent), transparent 70%);
+    }
+  }
+}
+
+@keyframes set-line { from { opacity: 0; translate: 0 10px; } }
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes draw-rule { from { transform: scaleX(0); } }
+@keyframes wipe-in { from { clip-path: inset(0 100% 0 0); } }
+@keyframes reveal { from { clip-path: inset(0 0 100% 0); translate: 0 18px; } }
+@keyframes draw-stroke { from { stroke-dashoffset: 3000; } to { stroke-dashoffset: 0; } }
+@keyframes typeset { from { background-position: 150% 0, 0 0, 0 20px, 0 48px, 0 66px; } to { background-position: -50% 0, 0 0, 0 20px, 0 48px, 0 66px; } }

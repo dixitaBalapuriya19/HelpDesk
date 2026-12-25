@@ -148,18 +148,18 @@ interface PendingSubCategoryConfirm {
                   <div><strong>{{ sub.name }}</strong></div>
                   <div class="meta-text">{{ sub.description || '—' }}</div>
                 </td>
-                <td><span class="pill">{{ sub.categoryName }}</span></td>
-                <td>
+                <td data-label="Parent Category"><span class="pill">{{ sub.categoryName }}</span></td>
+                <td data-label="Default Priority">
                   <span class="pill" [ngClass]="priorityCssClass(sub.defaultPriority)">
                     {{ priorityLabel(sub.defaultPriority) }}
                   </span>
                 </td>
-                <td>
+                <td data-label="Status">
                   <span class="pill" [class.pill-active]="sub.isActive" [class.pill-inactive]="!sub.isActive">
                     {{ sub.isActive ? 'Active' : 'Inactive' }}
                   </span>
                 </td>
-                <td>
+                <td data-label="Actions">
                   <div class="inline-actions">
                     <button type="button" class="btn btn-outline btn-sm" (click)="openEdit(sub)">Edit</button>
                     <button

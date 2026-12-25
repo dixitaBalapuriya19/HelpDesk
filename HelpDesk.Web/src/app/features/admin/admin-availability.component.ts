@@ -73,13 +73,13 @@ export interface AssigneeOverviewRow {
             @for (row of filteredRows(); track row.assigneeId) {
               <tr>
                 <td><strong>{{ row.assigneeName }}</strong></td>
-                <td class="cell-wrap">{{ row.email || '—' }}</td>
-                <td>
+                <td data-label="Email" class="cell-wrap">{{ row.email || '—' }}</td>
+                <td data-label="Availability">
                   <span class="pill" [class.pill-active]="row.isAvailable" [class.pill-inactive]="!row.isAvailable">
                     {{ row.isAvailable ? 'Available' : 'Unavailable' }}
                   </span>
                 </td>
-                <td><strong>{{ row.openWorkloadCount }}</strong></td>
+                <td data-label="Open Workload"><strong>{{ row.openWorkloadCount }}</strong></td>
               </tr>
             } @empty {
               <tr>
@@ -156,9 +156,9 @@ export interface AssigneeOverviewRow {
               @for (m of mappings(); track m.id) {
                 <tr>
                   <td><strong>{{ m.assigneeName }}</strong></td>
-                  <td><span class="pill">{{ m.categoryName }}</span></td>
-                  <td>{{ m.subCategoryName }}</td>
-                  <td>
+                  <td data-label="Category"><span class="pill">{{ m.categoryName }}</span></td>
+                  <td data-label="Subcategory">{{ m.subCategoryName }}</td>
+                  <td data-label="Actions">
                     <button
                       type="button"
                       class="btn btn-danger btn-sm"
