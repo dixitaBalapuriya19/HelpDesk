@@ -304,7 +304,7 @@ public sealed class AuthorizationMatrixHttpTests : IAsyncLifetime
     [Theory]
     [InlineData(ApprovalStatus.Approved)]
     [InlineData(ApprovalStatus.Rejected)]
-    public async Task Admin_CannotDecideTheirOwnRequest_ThroughTheApi(ApprovalStatus decision)
+    public async Task Admin_CanDecideTheirOwnRequest_ThroughTheApi(ApprovalStatus decision)
     {
         Guid approvalId = Guid.NewGuid();
         await using (var scope = _factory.Services.CreateAsyncScope())
@@ -325,12 +325,12 @@ public sealed class AuthorizationMatrixHttpTests : IAsyncLifetime
         var code = await SendAs("admin@example.com", HttpMethod.Patch, $"/api/approvals/{approvalId}/decision",
             new { decision = (int)decision, approvalRemarks = "Because" });
 
-        Assert.Equal(HttpStatusCode.Forbidden, code);
+        Assert.Equal(HttpStatusCode.OK, code);
         await using var verify = _factory.Services.CreateAsyncScope();
         var approval = await verify.ServiceProvider.GetRequiredService<HelpDeskDbContext>()
             .Approvals.AsNoTracking().SingleAsync(a => a.Id == approvalId);
-        Assert.Equal(ApprovalStatus.Pending, approval.ApprovalStatus);
-        Assert.Null(approval.DecidedByUserId);
+        Assert.Equal(decision, approval.ApprovalStatus);
+        Assert.Equal(_admin, approval.DecidedByUserId);
     }
 
     private const string StaffText = "STAFF-ONLY";

@@ -331,7 +331,8 @@ td .ticket-link { font-family: var(--font-mono); font-size: 0.75rem; }
 }
 
 // Keep top-header tooltips inside the viewport (below the trigger, right-aligned on actions)
-.top-header [data-tooltip]::after {
+.top-header [data-tooltip]::after,
+.mast [data-tooltip]::after {
   top: calc(100% + 8px);
   bottom: auto;
   z-index: 80;

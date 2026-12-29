@@ -58,8 +58,7 @@ public sealed class ApprovalService : IApprovalService
         {
             dto.DecisionBlocker = TicketActionPolicy.SelfDecisionBlocker(
                 viewerId,
-                dto.TicketRequesterId,
-                dto.RequestedByUserId);
+                dto.TicketRequesterId);
             dto.CanDecide = dto.DecisionBlocker is null;
         }
 
@@ -567,10 +566,7 @@ public sealed class ApprovalService : IApprovalService
                     return TicketOperationResult<ApprovalResponseDto>.NotFound("Ticket was not found.");
                 }
 
-                var selfDecisionBlocker = TicketActionPolicy.SelfDecisionBlocker(
-                    currentUserId,
-                    ticket.RequesterId,
-                    approval.RequestedByUserId);
+                var selfDecisionBlocker = TicketActionPolicy.SelfDecisionBlocker(currentUserId, ticket.RequesterId);
 
                 if (selfDecisionBlocker is not null)
                 {

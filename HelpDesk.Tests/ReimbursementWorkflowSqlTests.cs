@@ -191,7 +191,7 @@ public sealed class ReimbursementWorkflowSqlTests : IAsyncLifetime
     [Theory]
     [InlineData(ApprovalStatus.Approved)]
     [InlineData(ApprovalStatus.Rejected)]
-    public async Task Admin_CannotDecideRequestTheyCreated_ForAnotherEmployeesTicket(ApprovalStatus decision)
+    public async Task Admin_CanDecideRequestTheyCreated_ForAnotherEmployeesTicket(ApprovalStatus decision)
     {
         var approvalId = await AddRequestCreatedByAdmin();
         await using var db = CreateDbContext();
@@ -201,10 +201,8 @@ public sealed class ReimbursementWorkflowSqlTests : IAsyncLifetime
             decision == ApprovalStatus.Approved ? Approve(100m) : Reject(),
             _admin);
 
-        Assert.False(result.Succeeded);
-        Assert.Equal(TicketOperationErrorKind.Forbidden, result.ErrorKind);
-        Assert.Contains("you created", result.ErrorMessage);
-        Assert.Equal(ApprovalStatus.Pending, await ApprovalStatusOf(approvalId));
+        Assert.True(result.Succeeded, result.ErrorMessage);
+        Assert.Equal(decision, await ApprovalStatusOf(approvalId));
     }
 
     [Fact]
@@ -226,7 +224,7 @@ public sealed class ReimbursementWorkflowSqlTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task ApprovalList_TellsTheCreatorTheyCannotDecide()
+    public async Task ApprovalList_LetsTheCreatorDecide()
     {
         var approvalId = await AddRequestCreatedByAdmin();
         await using var db = CreateDbContext();
@@ -234,26 +232,19 @@ public sealed class ReimbursementWorkflowSqlTests : IAsyncLifetime
         var result = await CreateApprovalService(db).GetPendingApprovalsAsync(_admin);
 
         var mine = result.Data!.Items.Single(a => a.Id == approvalId);
-        Assert.False(mine.CanDecide);
-        Assert.Contains("you created", mine.DecisionBlocker);
-        Assert.True(result.Data.Items.Single(a => a.Id == _pendingApprovalId).CanDecide);
+        Assert.True(mine.CanDecide);
+        Assert.Null(mine.DecisionBlocker);
     }
 
     [Fact]
-    public async Task ApprovalCreation_IsRefused_WhenNoOtherAdminCouldDecide()
+    public async Task ApprovalCreation_ByTheOnlyAdmin_IsAllowed()
     {
         var ticketId = await AddTicketInProgress("RW-010");
         await using var db = CreateDbContext();
 
         var result = await CreateApprovalService(db).CreateApprovalAsync(ticketId, _admin);
 
-        Assert.False(result.Succeeded);
-        Assert.Equal(TicketOperationErrorKind.ValidationOrBusinessRule, result.ErrorKind);
-        await using var verify = CreateDbContext();
-        Assert.False(await verify.Approvals.AnyAsync(a => a.TicketId == ticketId));
-        Assert.Equal(TicketStatus.InProgress, (await verify.Tickets.SingleAsync(t => t.Id == ticketId)).Status);
-        Assert.False(await verify.Notifications.AnyAsync(n => n.TicketId == ticketId));
-        Assert.False(await verify.TicketStatusHistories.AnyAsync(h => h.TicketId == ticketId));
+        Assert.True(result.Succeeded, result.ErrorMessage);
     }
 
     [Fact]
@@ -370,7 +361,6 @@ public sealed class ReimbursementWorkflowSqlTests : IAsyncLifetime
                 await using (var write = CreateDbContext())
                 {
                     var requested = await CreateApprovalService(write).CreateApprovalAsync(approvalTicket, actor);
-                    // The admin is the only one, so their own request has nobody else to decide it.
                     Assert.True(actions.CanRequestApproval == requested.Succeeded,
                         $"approval on {status}, {claim}: {requested.ErrorMessage}");
                 }

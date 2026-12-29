@@ -39,7 +39,6 @@ internal sealed record TicketActionContext
     public required decimal? ClaimApprovedAmount { get; init; }
     public required IReadOnlyList<ApprovalStatus> ApprovalsNewestFirst { get; init; }
     public required decimal ApprovalThreshold { get; init; }
-    public required bool HasOtherEligibleAdmin { get; init; }
 
     public bool IsAdmin => Roles.Contains(AppRoles.Admin);
     public bool IsAssignee => Roles.Contains(AppRoles.Assignee);
@@ -92,9 +91,7 @@ internal sealed record TicketActionContext
             ClaimApprovedAmount = claim?.ApprovedAmount,
             ApprovalsNewestFirst = approvals,
             ApprovalThreshold = await SystemSettingsService.GetEffectiveReimbursementThresholdAsync(
-                dbContext, cancellationToken),
-            HasOtherEligibleAdmin = await TicketActionPolicy.HasOtherEligibleAdminAsync(
-                dbContext, userId, requesterId, cancellationToken)
+                dbContext, cancellationToken)
         };
     }
 }

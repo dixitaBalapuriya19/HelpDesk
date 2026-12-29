@@ -180,49 +180,12 @@ internal static class TicketActionPolicy
             }
         }
 
-        return ticket.HasOtherEligibleAdmin ? null : Denial.Rule(NoEligibleDecider);
+        return null;
     }
 
     public const string OwnTicketDecision = "Administrators cannot approve or reject their own tickets.";
 
-    public const string OwnRequestDecision =
-        "You cannot approve or reject an approval request you created. Another administrator must decide it.";
-
-    public const string NoEligibleDecider =
-        "No other active administrator is able to decide this approval request, so it cannot be created.";
-
     /// <summary>Why this administrator may not decide the request, or null when they may.</summary>
-    public static string? SelfDecisionBlocker(Guid deciderId, Guid ticketRequesterId, Guid approvalRequestedById)
-    {
-        if (ticketRequesterId == deciderId)
-        {
-            return OwnTicketDecision;
-        }
-
-        return approvalRequestedById == deciderId ? OwnRequestDecision : null;
-    }
-
-    /// <summary>
-    /// True when an active administrator other than the person asking, and other than the ticket's
-    /// requester, exists to decide a new request.
-    /// </summary>
-    public static Task<bool> HasOtherEligibleAdminAsync(
-        HelpDeskDbContext dbContext,
-        Guid requestedById,
-        Guid ticketRequesterId,
-        CancellationToken cancellationToken)
-    {
-        var adminRole = AppRoles.Admin.ToUpperInvariant();
-
-        return (
-            from u in dbContext.Users.AsNoTracking()
-            join ur in dbContext.UserRoles.AsNoTracking() on u.Id equals ur.UserId
-            join r in dbContext.Roles.AsNoTracking() on ur.RoleId equals r.Id
-            where u.IsActive
-                && r.NormalizedName == adminRole
-                && u.Id != requestedById
-                && u.Id != ticketRequesterId
-            select u.Id)
-            .AnyAsync(cancellationToken);
-    }
+    public static string? SelfDecisionBlocker(Guid deciderId, Guid ticketRequesterId) =>
+        ticketRequesterId == deciderId ? OwnTicketDecision : null;
 }
