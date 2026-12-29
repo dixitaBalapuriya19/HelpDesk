@@ -1,9 +1,11 @@
+import { permittedActions } from '../../testing/permitted-actions';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { ApprovalStatus, TicketPriority, TicketStatus } from '../../core/models/helpdesk.models';
 import { TicketDetailComponent } from './ticket-detail.component';
+import { AuthService } from '../../core/services/auth.service';
 
 describe('Requester Reimbursement Submission & Status Tracking', () => {
   let httpMock: HttpTestingController;
@@ -45,6 +47,12 @@ describe('Requester Reimbursement Submission & Status Tracking', () => {
     );
   }
 
+  /** What the server would answer: the owner or an Admin may add a claim. */
+  function mayClaim(requesterId: string): boolean {
+    const auth = TestBed.inject(AuthService);
+    return auth.isAdmin() || (auth.isRequester() && auth.currentUser()?.userId === requesterId);
+  }
+
   function flushExpenseTicketInit(
     requesterId: string,
     existingReimbursement: unknown | null = null,
@@ -66,6 +74,7 @@ describe('Requester Reimbursement Submission & Status Tracking', () => {
       assigneeName: 'Alex Assignee',
       createdAtUtc: '2026-12-03T00:00:00Z'
     });
+    httpMock.expectOne('/api/tickets/t-reimb/permitted-actions').flush(permittedActions({ canCreateReimbursement: !existingReimbursement && mayClaim(requesterId) }));
     httpMock.expectOne('/api/tickets/t-reimb/comments').flush({
       items: [],
       page: 1,
@@ -150,6 +159,8 @@ describe('Requester Reimbursement Submission & Status Tracking', () => {
       expenseDate: '2026-12-01T00:00:00Z',
       createdAtUtc: '2026-12-03T00:00:00Z'
     });
+    // Submitting changes what is allowed, so it is read again.
+    httpMock.expectOne('/api/tickets/t-reimb/permitted-actions').flush(permittedActions());
 
     httpMock.expectOne('/api/tickets/t-reimb/approvals?page=1&pageSize=20').flush({
       items: [
@@ -196,6 +207,7 @@ describe('Requester Reimbursement Submission & Status Tracking', () => {
       { message: 'Reimbursement already exists for this ticket.' },
       { status: 400, statusText: 'Bad Request' }
     );
+    httpMock.expectOne('/api/tickets/t-reimb/permitted-actions').flush(permittedActions());
 
     expect(comp.reimbursementSubmitting()).toBe(false);
     expect(comp.error()).toBe('Reimbursement already exists for this ticket.');

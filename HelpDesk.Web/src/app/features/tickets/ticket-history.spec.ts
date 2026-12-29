@@ -1,3 +1,4 @@
+import { permittedActions } from '../../testing/permitted-actions';
 import { flushBackgroundRequests } from '../../testing/background-requests';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
@@ -71,6 +72,7 @@ describe('Ticket History and Audit Timeline', () => {
       updatedAtUtc: '2026-12-02T12:00:00Z',
       resolvedAtUtc: null
     });
+    httpMock.expectOne('/api/tickets/t-hist/permitted-actions').flush(permittedActions());
     httpMock.expectOne('/api/tickets/t-hist/comments').flush({ items: [], page: 1, pageSize: 10, totalCount: 0, totalPages: 0 });
     httpMock.expectOne('/api/tickets/t-hist/attachments').flush([]);
     httpMock.expectOne('/api/tickets/t-hist/reimbursement').flush({}, { status: 404, statusText: 'Not Found' });
@@ -205,6 +207,7 @@ describe('Ticket History and Audit Timeline', () => {
       status: TicketStatus.New,
       createdAtUtc: '2026-12-01T08:00:00Z'
     });
+    httpMock.expectOne('/api/tickets/t-hist/permitted-actions').flush(permittedActions());
     httpMock.expectOne('/api/tickets/t-hist/comments').flush({ items: [], page: 1, pageSize: 10, totalCount: 0, totalPages: 0 });
     httpMock.expectOne('/api/tickets/t-hist/attachments').flush([]);
     httpMock.expectOne('/api/tickets/t-hist/reimbursement').flush({}, { status: 404, statusText: 'Not Found' });
@@ -237,6 +240,7 @@ describe('Ticket History and Audit Timeline', () => {
       status: TicketStatus.New,
       createdAtUtc: '2026-12-01T08:00:00Z'
     });
+    httpMock.expectOne('/api/tickets/t-hist/permitted-actions').flush(permittedActions());
     httpMock.expectOne('/api/tickets/t-hist/comments').flush({ items: [], page: 1, pageSize: 10, totalCount: 0, totalPages: 0 });
     httpMock.expectOne('/api/tickets/t-hist/attachments').flush([]);
     httpMock.expectOne('/api/tickets/t-hist/reimbursement').flush({}, { status: 404, statusText: 'Not Found' });

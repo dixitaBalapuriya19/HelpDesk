@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -118,5 +119,63 @@ describe('ApprovalsComponent — Approved Amount & Pagination (Phase 10.2)', () 
     flushPendingPage(2, 25, 2);
     expect(comp.page()).toBe(2);
   });
-});
 
+  function openPage() {
+    const fixture = TestBed.createComponent(ApprovalsComponent);
+    fixture.detectChanges();
+    flushPendingPage();
+    return fixture.componentInstance;
+  }
+
+  for (const [name, decision] of [
+    ['approval', ApprovalStatus.Approved],
+    ['rejection', ApprovalStatus.Rejected]
+  ] as const) {
+    it(`keeps the refusal message after the list refreshes (${name})`, () => {
+      const comp = openPage();
+      const scrolled = vi.fn();
+      comp['host'].nativeElement.scrollIntoView = scrolled;
+      comp.remarksMap['apr-1'] = 'Reason';
+      comp.decide('apr-1', decision);
+      httpMock
+        .expectOne('/api/approvals/apr-1/decision')
+        .flush({ message: 'You cannot decide this.' }, { status: 403, statusText: 'Forbidden' });
+      flushPendingPage();
+      expect(comp.error()).toBe('You cannot decide this.');
+      expect(scrolled).toHaveBeenCalled();
+    });
+  }
+
+  it('keeps the refusal message when the refresh fails as well', () => {
+    const comp = openPage();
+    comp.decide('apr-1', ApprovalStatus.Approved);
+    httpMock
+      .expectOne('/api/approvals/apr-1/decision')
+      .flush({ message: 'Already decided.' }, { status: 400, statusText: 'Bad Request' });
+    httpMock
+      .expectOne((r) => r.urlWithParams.startsWith('/api/approvals?'))
+      .flush({ message: 'List unavailable.' }, { status: 500, statusText: 'Server Error' });
+    expect(comp.error()).toBe('Already decided. List unavailable.');
+  });
+
+  it('refreshes the list after a successful decision', () => {
+    const comp = openPage();
+    comp.decide('apr-1', ApprovalStatus.Approved);
+    httpMock.expectOne('/api/approvals/apr-1/decision').flush({});
+    flushPendingPage();
+    expect(comp.error()).toBeNull();
+    expect(comp.successMessage()).toBe('Approval request approved.');
+  });
+
+  it('reports a list loading failure and clears it on the next load', () => {
+    const comp = openPage();
+    comp.load(1);
+    httpMock
+      .expectOne((r) => r.urlWithParams.startsWith('/api/approvals?'))
+      .flush({ message: 'List unavailable.' }, { status: 500, statusText: 'Server Error' });
+    expect(comp.error()).toBe('List unavailable.');
+    comp.load(1);
+    flushPendingPage();
+    expect(comp.error()).toBeNull();
+  });
+});

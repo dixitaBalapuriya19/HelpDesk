@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, ElementRef, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -24,7 +24,7 @@ import { validateDateRange } from '../../core/utils/workflow';
       <div class="alert alert-success">{{ successMessage() }}</div>
     }
     @if (error()) {
-      <div class="alert alert-error">{{ error() }}</div>
+      <div class="alert alert-error" role="alert">{{ error() }}</div>
     }
 
     <div class="card filter-bar reimbursements-filter">
@@ -188,18 +188,25 @@ import { validateDateRange } from '../../core/utils/workflow';
           }
           <p><a [routerLink]="['/tickets', a.ticketId]" class="ticket-link">Open ticket</a></p>
 
-          @if (a.approvalStatus === ApprovalStatus.Pending) {
+          @if (a.approvalStatus === ApprovalStatus.Pending && !a.canDecide) {
+            <p class="alert alert-info">{{ a.decisionBlocker || 'This request cannot be decided in the current state of the ticket.' }}</p>
+          } @else if (a.approvalStatus === ApprovalStatus.Pending) {
+            @if (claim(); as c) {
+              <div class="field">
+                <label for="approvedAmount">Approved amount (INR)</label>
+                <input id="approvedAmount" type="number" step="0.01" min="0.01" [max]="c.requestedAmount" [(ngModel)]="approvedAmountMap[a.id]" />
+              </div>
+            }
+            @if (claimError()) {
+              <p class="alert alert-error" role="alert">{{ claimError() }}</p>
+            }
             <div class="field">
-              <label for="approvedAmount">Approved amount (INR)</label>
-              <input id="approvedAmount" type="number" step="0.01" min="0.01" [(ngModel)]="approvedAmountMap[a.id]" />
-            </div>
-            <div class="field">
-              <label for="approvalRemarks">Remarks</label>
+              <label for="approvalRemarks">Staff remarks</label>
               <textarea id="approvalRemarks" rows="2" [(ngModel)]="remarksMap[a.id]"></textarea>
-              <span class="form-helper">Required to reject.</span>
+              <span class="form-helper">Required to reject. The requester does not see these remarks.</span>
             </div>
             <div class="inline-actions">
-              <button type="button" class="btn btn-primary" [disabled]="submittingId() === a.id" (click)="decide(a.id, ApprovalStatus.Approved)">Approve</button>
+              <button type="button" class="btn btn-primary" [disabled]="submittingId() === a.id || detailLoading() || !!claimError()" (click)="decide(a.id, ApprovalStatus.Approved)">Approve</button>
               <button type="button" class="btn btn-danger" [disabled]="submittingId() === a.id" (click)="confirmReject(a)">Reject</button>
             </div>
           } @else {
@@ -216,6 +223,7 @@ import { validateDateRange } from '../../core/utils/workflow';
 })
 export class ApprovalsComponent implements OnInit {
   private readonly adminService = inject(AdminService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   readonly ApprovalStatus = ApprovalStatus;
   readonly approvalStatusLabel = getApprovalStatusLabel;
@@ -246,11 +254,13 @@ export class ApprovalsComponent implements OnInit {
   readonly claim = signal<ReimbursementDetail | null>(null);
   readonly files = signal<Attachment[]>([]);
   readonly detailLoading = signal(false);
+  readonly claimError = signal<string | null>(null);
 
   /** Loads the claim and its attachments through the same endpoints ticket details uses. */
   select(approval: Approval): void {
     this.selected.set(approval);
     this.claim.set(null);
+    this.claimError.set(null);
     this.files.set([]);
     this.detailLoading.set(true);
     const current = (): boolean => this.selected()?.id === approval.id;
@@ -260,8 +270,11 @@ export class ApprovalsComponent implements OnInit {
         this.claim.set(res);
         this.detailLoading.set(false);
       },
-      error: () => {
-        if (current()) this.detailLoading.set(false);
+      error: (err) => {
+        if (!current()) return;
+        this.detailLoading.set(false);
+        // 404 means this ticket has no claim; anything else means we cannot tell, so do not approve blind.
+        if (err.status !== 404) this.claimError.set('The claim could not be loaded. Choose Review again before approving.');
       }
     });
     this.ticketService.getAttachments(approval.ticketId).subscribe({
@@ -301,7 +314,8 @@ export class ApprovalsComponent implements OnInit {
     this.load(1);
   }
 
-  load(targetPage = this.page()): void {
+  /** keepError: a refused decision reloads the list, and its explanation must stay on screen. */
+  load(targetPage = this.page(), keepError = false): void {
     const requestedError = validateDateRange(this.requestedFrom, this.requestedTo);
     const decidedError = validateDateRange(this.decidedFrom, this.decidedTo);
     const dateError = requestedError ?? decidedError;
@@ -312,7 +326,7 @@ export class ApprovalsComponent implements OnInit {
     this.filterError.set(null);
 
     this.loading.set(true);
-    this.error.set(null);
+    if (!keepError) this.error.set(null);
     this.adminService.getApprovals({
       page: targetPage,
       pageSize: this.pageSize,
@@ -330,7 +344,9 @@ export class ApprovalsComponent implements OnInit {
         this.loading.set(false);
       },
       error: (err) => {
-        this.error.set(err.error?.message ?? 'Failed to load pending approvals.');
+        const message = err.error?.message ?? 'Failed to load pending approvals.';
+        const kept = keepError ? this.error() : null;
+        this.error.set(kept ? `${kept} ${message}` : message);
         this.loading.set(false);
       }
     });
@@ -374,6 +390,11 @@ export class ApprovalsComponent implements OnInit {
           this.error.set('Approved amount must be greater than zero.');
           return;
         }
+        const requested = this.selected()?.id === id ? this.claim()?.requestedAmount : undefined;
+        if (requested !== undefined && parsed > requested) {
+          this.error.set('Approved amount cannot be more than the requested amount.');
+          return;
+        }
         approvedAmount = parsed;
       }
     }
@@ -397,6 +418,9 @@ export class ApprovalsComponent implements OnInit {
             err?.error?.errors?.ApprovalRemarks?.[0] ??
             'Approval decision failed.'
         );
+        this.load(this.page(), true);
+        // The message is at the top of the page; on a phone the buttons are far below it.
+        this.host.nativeElement.scrollIntoView?.({ block: 'start' });
       }
     });
   }

@@ -4,6 +4,7 @@ import { Observable, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { endOfUtcDay, startOfUtcDay } from '../utils/workflow';
 import {
+  PermittedActions,
   AiPriorityRecommendation,
   Approval,
   ApprovalHistoryResponse,
@@ -187,6 +188,10 @@ export class TicketService {
   /** Admin or the assigned Assignee. The server moves the ticket to Waiting For Approval. */
   requestApproval(ticketId: string): Observable<Approval> {
     return this.http.post<Approval>(`${this.baseUrl}/tickets/${ticketId}/approvals`, {});
+  }
+
+  getPermittedActions(ticketId: string): Observable<PermittedActions> {
+    return this.http.get<PermittedActions>(`${this.baseUrl}/tickets/${ticketId}/permitted-actions`);
   }
 
   getTicketApprovals(

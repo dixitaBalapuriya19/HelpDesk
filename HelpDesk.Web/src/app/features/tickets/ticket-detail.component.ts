@@ -1,13 +1,14 @@
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
-import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
+import { AbstractControl, ValidationErrors, FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { Subject, catchError, distinctUntilChanged, filter, forkJoin, map, of, takeUntil, throwError } from 'rxjs';
+import { Subscription, Subject, catchError, distinctUntilChanged, filter, forkJoin, map, of, takeUntil, throwError } from 'rxjs';
 import { AdminService } from '../../core/services/admin.service';
 import { AuthService } from '../../core/services/auth.service';
 import { TicketService } from '../../core/services/ticket.service';
 import {
+  PermittedActions,
   ATTACHMENT_ALLOWED_EXTENSIONS,
   AiPriorityRecommendation,
   Approval,
@@ -36,6 +37,11 @@ import {
 } from '../../core/models/helpdesk.models';
 
 import { ProgressTrackComponent } from '../shared/progress-track.component';
+
+/** Mirrors the server: an expense date may not be after today's UTC date. */
+function notAfterTodayUtc(control: AbstractControl<string>): ValidationErrors | null {
+  return control.value && control.value > new Date().toISOString().slice(0, 10) ? { future: true } : null;
+}
 
 @Component({
   selector: 'app-ticket-detail',
@@ -96,20 +102,31 @@ import { ProgressTrackComponent } from '../shared/progress-track.component';
           @if (canManageWorkflow()) {
             <div class="card">
               <h3>Update Status</h3>
-              <select [(ngModel)]="selectedStatus"
-                aria-label="New ticket status">
-                <option [ngValue]="TicketStatus.New">New</option>
-                <option [ngValue]="TicketStatus.InProgress">In Progress</option>
-                <option [ngValue]="TicketStatus.Blocked">Blocked</option>
-                <option [ngValue]="TicketStatus.WaitingForApproval">Waiting For Approval</option>
-                <option [ngValue]="TicketStatus.Resolved">Resolved</option>
-                <option [ngValue]="TicketStatus.Reopened">Reopened</option>
-              </select>
-              <input type="text" [(ngModel)]="statusRemarks"
-                aria-label="Status change remarks" placeholder="Optional remarks..." />
-              <button type="button" class="btn btn-primary btn-full" (click)="updateStatus()">
-                Save Status
-              </button>
+              @if (permitted(); as actions) {
+                @if (actions.allowedStatuses.length) {
+                  <select [(ngModel)]="selectedStatus"
+                    aria-label="New ticket status">
+                    <option [ngValue]="t.status">Keep {{ statusLabel(t.status) }}</option>
+                    @for (next of actions.allowedStatuses; track next) {
+                      <option [ngValue]="next">{{ statusLabel(next) }}</option>
+                    }
+                  </select>
+                  <input type="text" [(ngModel)]="statusRemarks"
+                    aria-label="Status change remarks" placeholder="Optional staff remarks..." />
+                  <p class="meta-text">The requester does not see staff remarks.</p>
+                  <button type="button" class="btn btn-primary btn-full" [disabled]="selectedStatus === t.status" (click)="updateStatus()">
+                    Save Status
+                  </button>
+                }
+                @if (actions.statusBlocker) {
+                  <p class="meta-text status-blocker">{{ actions.statusBlocker }}</p>
+                }
+              } @else if (permittedError()) {
+                <p class="meta-text">{{ permittedError() }}</p>
+                <button type="button" class="btn btn-sm" (click)="loadPermitted(t.id)">Try again</button>
+              } @else {
+                <p class="meta-text">Checking what can be changed...</p>
+              }
             </div>
 
             <div class="card">
@@ -125,7 +142,7 @@ import { ProgressTrackComponent } from '../shared/progress-track.component';
                 type="text"
                 [(ngModel)]="priorityReason"
                 aria-label="Priority change reason"
-                placeholder="Required reason for priority change..."
+                placeholder="Required staff reason for priority change..."
               />
               <button type="button" class="btn btn-secondary btn-full" (click)="updatePriority()">
                 Save Priority
@@ -221,64 +238,66 @@ import { ProgressTrackComponent } from '../shared/progress-track.component';
                 }
               </div>
 
-              <div class="ai-rec-section">
-                <div class="inline-actions" style="justify-content: space-between;">
-                  <span class="caption-text">Advisory AI Ranking</span>
-                  <button
-                    type="button"
-                    class="btn btn-outline btn-sm"
-                    [disabled]="aiRecLoading()"
-                    (click)="loadAiAssignmentRecommendations()"
-                  >
-                    @if (aiRecLoading()) {
-                      <span class="spinner spinner-sm" aria-hidden="true"></span>
-                      <span>Analyzing...</span>
-                    } @else {
-                      <span>Get AI Recommendations</span>
-                    }
-                  </button>
-                </div>
-
-                @if (aiRecError()) {
-                  <div class="alert alert-error" style="margin-bottom: 0;">{{ aiRecError() }}</div>
-                }
-
-                @if (aiRecStatusMessage()) {
-                  <div class="alert alert-info" style="margin-bottom: 0;">{{ aiRecStatusMessage() }}</div>
-                }
-
-                @if (aiRecommendations().length > 0) {
-                  <div class="ai-rec-list" role="list" aria-label="AI assignment recommendations">
-                    @for (rec of aiRecommendations(); track rec.assigneeId) {
-                      <div
-                        class="ai-rec-item"
-                        role="listitem"
-                        [class.selected]="selectedAssigneeId === rec.assigneeId"
-                      >
-                        <div class="ai-rec-header">
-                          <span class="ai-rec-rank">
-                            <span class="pill pill-status">#{{ rec.rank }}</span>
-                            <span>{{ rec.assigneeName }}</span>
-                          </span>
-                          <span class="pill">Open: {{ rec.openWorkloadCount }}</span>
-                        </div>
-                        <div class="meta-text">{{ rec.explanation }}</div>
-                        <div class="inline-actions" style="justify-content: flex-end;">
-                          <button
-                            type="button"
-                            class="btn btn-sm"
-                            [class.btn-primary]="selectedAssigneeId === rec.assigneeId"
-                            [class.btn-outline]="selectedAssigneeId !== rec.assigneeId"
-                            (click)="selectAiRecommendedAssignee(rec)"
-                          >
-                            {{ selectedAssigneeId === rec.assigneeId ? 'Selected' : 'Select' }}
-                          </button>
-                        </div>
-                      </div>
-                    }
+              @if (hasStaffView()) {
+                <div class="ai-rec-section">
+                  <div class="inline-actions" style="justify-content: space-between;">
+                    <span class="caption-text">Advisory AI Ranking</span>
+                    <button
+                      type="button"
+                      class="btn btn-outline btn-sm"
+                      [disabled]="aiRecLoading()"
+                      (click)="loadAiAssignmentRecommendations()"
+                    >
+                      @if (aiRecLoading()) {
+                        <span class="spinner spinner-sm" aria-hidden="true"></span>
+                        <span>Analyzing...</span>
+                      } @else {
+                        <span>Get AI Recommendations</span>
+                      }
+                    </button>
                   </div>
-                }
-              </div>
+
+                  @if (aiRecError()) {
+                    <div class="alert alert-error" style="margin-bottom: 0;">{{ aiRecError() }}</div>
+                  }
+
+                  @if (aiRecStatusMessage()) {
+                    <div class="alert alert-info" style="margin-bottom: 0;">{{ aiRecStatusMessage() }}</div>
+                  }
+
+                  @if (aiRecommendations().length > 0) {
+                    <div class="ai-rec-list" role="list" aria-label="AI assignment recommendations">
+                      @for (rec of aiRecommendations(); track rec.assigneeId) {
+                        <div
+                          class="ai-rec-item"
+                          role="listitem"
+                          [class.selected]="selectedAssigneeId === rec.assigneeId"
+                        >
+                          <div class="ai-rec-header">
+                            <span class="ai-rec-rank">
+                              <span class="pill pill-status">#{{ rec.rank }}</span>
+                              <span>{{ rec.assigneeName }}</span>
+                            </span>
+                            <span class="pill">Open: {{ rec.openWorkloadCount }}</span>
+                          </div>
+                          <div class="meta-text">{{ rec.explanation }}</div>
+                          <div class="inline-actions" style="justify-content: flex-end;">
+                            <button
+                              type="button"
+                              class="btn btn-sm"
+                              [class.btn-primary]="selectedAssigneeId === rec.assigneeId"
+                              [class.btn-outline]="selectedAssigneeId !== rec.assigneeId"
+                              (click)="selectAiRecommendedAssignee(rec)"
+                            >
+                              {{ selectedAssigneeId === rec.assigneeId ? 'Selected' : 'Select' }}
+                            </button>
+                          </div>
+                        </div>
+                      }
+                    </div>
+                  }
+                </div>
+              }
             </div>
           }
       </div>
@@ -339,11 +358,14 @@ import { ProgressTrackComponent } from '../shared/progress-track.component';
                 aria-label="Add a comment"
                 placeholder="Write a reply..."
               ></textarea>
+              @if (hasStaffView()) {
+                <p class="meta-text">{{ isInternalComment ? 'Internal note: only staff will see this.' : 'Public update: the requester will see this.' }}</p>
+              }
               <div class="comment-actions">
-                @if (canManageWorkflow()) {
+                @if (hasStaffView()) {
                   <label class="checkbox-label">
                     <input type="checkbox" [(ngModel)]="isInternalComment" />
-                    Internal note (hidden from requester)
+                    Internal staff note (hidden from requester)
                   </label>
                 }
                 <button type="button" class="btn btn-primary" (click)="postComment()">
@@ -353,7 +375,7 @@ import { ProgressTrackComponent } from '../shared/progress-track.component';
             </div>
           </div>
 
-          @if (canManageWorkflow()) {
+          @if (hasStaffView()) {
             <div class="card ai-panel">
               <div class="panel-header">
                 <h3>AI Assistance</h3>
@@ -495,7 +517,7 @@ import { ProgressTrackComponent } from '../shared/progress-track.component';
                       }
                     </div>
                     @if (ap.approvalRemarks) {
-                      <p><strong>Remarks:</strong> {{ ap.approvalRemarks }}</p>
+                      <p><strong>Staff remarks:</strong> {{ ap.approvalRemarks }}</p>
                     }
                   </div>
                 }
@@ -528,9 +550,9 @@ import { ProgressTrackComponent } from '../shared/progress-track.component';
                     </div>
                     <div class="field">
                       <label for="reimbDate">Expense Date</label>
-                      <input id="reimbDate" type="date" formControlName="expenseDate" />
+                      <input id="reimbDate" type="date" formControlName="expenseDate" [attr.max]="latestExpenseDate" />
                       @if (reimbursementForm.controls.expenseDate.touched && reimbursementForm.controls.expenseDate.invalid) {
-                        <span class="field-error">Expense date is required.</span>
+                        <span class="field-error">Enter an expense date no later than today (UTC).</span>
                       }
                     </div>
                   </div>
@@ -566,18 +588,21 @@ import { ProgressTrackComponent } from '../shared/progress-track.component';
                 </form>
               } @else {
                 <p class="meta-text">No reimbursement details have been submitted for this ticket yet.</p>
+                @if (permitted()?.reimbursementBlocker; as reason) {
+                  <p class="meta-text">{{ reason }}</p>
+                }
               }
             </div>
           }
 
-          @if (canManageWorkflow() && approvalsLoaded()) {
+          @if (canManageWorkflow() && approvalsLoaded() && permitted()) {
             <div class="card approval-request">
               <h3>Approval</h3>
               @if (!isExpenseReimbursementTicket()) {
                 @for (ap of ticketApprovals(); track ap.id) {
                   <p class="meta-text">
                     {{ approvalStatusLabel(ap.approvalStatus) }}, requested {{ ap.requestedAtUtc | date: 'medium' }}.
-                    @if (ap.approvalRemarks) { Remarks: {{ ap.approvalRemarks }} }
+                    @if (ap.approvalRemarks) { Staff remarks: {{ ap.approvalRemarks }} }
                   </p>
                 }
               }
@@ -587,7 +612,7 @@ import { ProgressTrackComponent } from '../shared/progress-track.component';
                   <a routerLink="/approvals" class="ticket-link">Open approvals</a>
                 }
               } @else if (approvalConfirm()) {
-                <p class="meta-text">The ticket will wait for approval, its status cannot be changed until an Admin decides, and Admins are notified.</p>
+                <p class="meta-text">The ticket will wait for approval, its status cannot be changed until an Admin decides, and Admins are notified.@if (authService.isAdmin()) { Another Admin will have to decide it.}</p>
                 <div class="inline-actions">
                   <button type="button" class="btn btn-primary" [disabled]="approvalRequesting()" (click)="requestApproval()">
                     {{ approvalRequesting() ? 'Requesting...' : 'Send request' }}
@@ -617,10 +642,11 @@ import { ProgressTrackComponent } from '../shared/progress-track.component';
                 <li class="meta-text">No attachments.</li>
               }
             </ul>
+            <p class="meta-text">Ticket-visible attachment: the requester can see and download it.</p>
             <input
               type="file"
               multiple
-              aria-label="Choose attachment files"
+              aria-label="Choose ticket-visible attachment files"
               [attr.accept]="acceptedExtensionsAttr"
               (change)="onFileSelected($event)"
             />
@@ -703,26 +729,25 @@ export class TicketDetailComponent implements OnInit {
         Validators.min(0.01)
       ]
     ],
-    expenseDate: ['', [Validators.required]],
-    expenseDescription: ['', [Validators.required, Validators.maxLength(1000)]]
+    expenseDate: ['', [Validators.required, notAfterTodayUtc]],
+    expenseDescription: ['', [Validators.required, Validators.pattern(/\S/), Validators.maxLength(1000)]]
   });
+
+  /** The server compares expense dates by their UTC calendar day. */
+  readonly latestExpenseDate = new Date().toISOString().slice(0, 10);
+
+  readonly permitted = signal<PermittedActions | null>(null);
+  readonly permittedError = signal<string | null>(null);
+  private permittedRequest?: Subscription;
 
   readonly isExpenseReimbursementTicket = computed(() => {
     const t = this.ticket();
     return !!t && isFinanceReimbursementCategory(t.categoryName, t.subCategoryName);
   });
 
-  readonly canSubmitReimbursement = computed(() => {
-    const t = this.ticket();
-    const user = this.authService.currentUser();
-    if (!t || !user || !this.isExpenseReimbursementTicket() || this.reimbursement()) {
-      return false;
-    }
-    return (
-      this.authService.isAdmin() ||
-      (this.authService.isRequester() && t.requesterId === user.userId)
-    );
-  });
+  readonly canSubmitReimbursement = computed(
+    () => !this.reimbursement() && !!this.permitted()?.canCreateReimbursement
+  );
 
   readonly canManageWorkflow = computed(() => {
     const t = this.ticket();
@@ -735,25 +760,33 @@ export class TicketDetailComponent implements OnInit {
     this.ticketApprovals().some((a) => a.approvalStatus === ApprovalStatus.Pending)
   );
 
+  /** Staff-only content is never shown to someone on a ticket they raised themselves. */
+  readonly hasStaffView = computed(
+    () => this.canManageWorkflow() && this.ticket()?.requesterId !== this.authService.currentUser()?.userId
+  );
+
   /** Why the server would refuse a new approval request, or null when it would accept one. */
-  readonly approvalBlocker = computed(() => {
-    const t = this.ticket();
-    if (!t) return null;
-    if (this.hasPendingApproval()) return 'A request is waiting for an Admin decision.';
-    if (this.isExpenseReimbursementTicket()) {
-      const claim = this.reimbursement();
-      if (!claim) return 'Claim details must be added before approval can be requested.';
-      if (claim.approvedAmount != null || this.ticketApprovals().some((a) => a.approvalStatus === ApprovalStatus.Approved)) {
-        return 'This claim has already been approved.';
-      }
-    }
-    const open = [TicketStatus.InProgress, TicketStatus.Blocked, TicketStatus.WaitingForApproval];
-    return open.includes(t.status) ? null : 'Move the ticket to In Progress before requesting approval.';
-  });
+  readonly approvalBlocker = computed(() => this.permitted()?.requestApprovalBlocker ?? null);
+
+  /** Reads what may be done now. Called again after anything that changes the ticket. */
+  loadPermitted(id: string): void {
+    this.permittedRequest?.unsubscribe();
+    this.permittedError.set(null);
+    this.permittedRequest = this.ticketService
+      .getPermittedActions(id)
+      .pipe(takeUntil(this.cancelTicketRequests$))
+      .subscribe({
+        next: (actions) => this.permitted.set(actions),
+        error: (err) => {
+          this.permitted.set(null);
+          this.permittedError.set(err.error?.message ?? 'Could not check what can be changed on this ticket.');
+        }
+      });
+  }
 
   requestApproval(): void {
     const t = this.ticket();
-    if (!t || this.approvalRequesting() || this.approvalBlocker()) return;
+    if (!t || this.approvalRequesting() || !this.permitted()?.canRequestApproval) return;
     this.approvalRequesting.set(true);
     this.error.set(null);
     this.actionMessage.set(null);
@@ -767,22 +800,13 @@ export class TicketDetailComponent implements OnInit {
       error: (err) => {
         this.approvalRequesting.set(false);
         this.approvalConfirm.set(false);
+        this.loadPermitted(t.id);
         this.error.set(err.error?.message ?? 'Failed to request approval.');
       }
     });
   }
 
-  readonly canReopenAsRequester = computed(() => {
-    const t = this.ticket();
-    const user = this.authService.currentUser();
-    if (!t || !user) return false;
-    return (
-      this.authService.isRequester() &&
-      !this.canManageWorkflow() &&
-      t.requesterId === user.userId &&
-      t.status === TicketStatus.Resolved
-    );
-  });
+  readonly canReopenAsRequester = computed(() => !!this.permitted()?.canReopen);
 
   ngOnInit(): void {
     this.destroyRef.onDestroy(() => {
@@ -819,6 +843,8 @@ export class TicketDetailComponent implements OnInit {
     this.reimbursement.set(null);
     this.ticketApprovals.set([]);
     this.approvalsLoaded.set(false);
+    this.permitted.set(null);
+    this.permittedError.set(null);
     this.approvalConfirm.set(false);
     this.approvalRequesting.set(false);
     this.pendingReimbursementFile.set(null);
@@ -866,12 +892,13 @@ export class TicketDetailComponent implements OnInit {
         this.selectedStatus = t.status;
         this.selectedPriority = t.priority;
         this.loading.set(false);
+        this.loadPermitted(id);
 
         if (this.authService.isAdmin()) {
           this.loadEligibleAssignees(t.subCategoryId);
         }
 
-        this.loadAuditHistory(id, this.canManageWorkflow());
+        this.loadAuditHistory(id, this.hasStaffView());
 
         if (this.isExpenseReimbursementTicket() || this.canManageWorkflow()) {
           this.ticketService
@@ -890,7 +917,7 @@ export class TicketDetailComponent implements OnInit {
           });
         }
 
-        if (this.canManageWorkflow()) {
+        if (this.hasStaffView()) {
           this.ticketService
             .getAiPriorityRecommendation(id)
             .pipe(takeUntil(this.cancelTicketRequests$))
@@ -973,9 +1000,13 @@ export class TicketDetailComponent implements OnInit {
         this.selectedStatus = updated.status;
         this.reopenRemarks = '';
         this.actionMessage.set('Ticket reopened and returned to In Progress.');
-        this.loadAuditHistory(t.id, this.canManageWorkflow());
+        this.loadPermitted(t.id);
+        this.loadAuditHistory(t.id, this.hasStaffView());
       },
-      error: (err) => this.error.set(err.error?.message ?? 'Failed to reopen ticket.')
+      error: (err) => {
+        this.loadPermitted(t.id);
+        this.error.set(err.error?.message ?? 'Failed to reopen ticket.');
+      }
     });
   }
 
@@ -989,9 +1020,13 @@ export class TicketDetailComponent implements OnInit {
         this.selectedStatus = updated.status;
         this.statusRemarks = '';
         this.actionMessage.set(`Status updated to ${getTicketStatusLabel(updated.status)}.`);
-        this.loadAuditHistory(t.id, this.canManageWorkflow());
+        this.loadPermitted(t.id);
+        this.loadAuditHistory(t.id, this.hasStaffView());
       },
-      error: (err) => this.error.set(err.error?.message ?? 'Status update failed.')
+      error: (err) => {
+        this.loadPermitted(t.id);
+        this.error.set(err.error?.message ?? 'Status update failed.');
+      }
     });
   }
 
@@ -1008,7 +1043,7 @@ export class TicketDetailComponent implements OnInit {
         this.selectedPriority = updated.priority;
         this.priorityReason = '';
         this.actionMessage.set(`Priority updated to ${getTicketPriorityLabel(updated.priority)}.`);
-        this.loadAuditHistory(t.id, this.canManageWorkflow());
+        this.loadAuditHistory(t.id, this.hasStaffView());
       },
       error: (err) => this.error.set(err.error?.message ?? 'Priority update failed.')
     });
@@ -1350,6 +1385,7 @@ export class TicketDetailComponent implements OnInit {
       .subscribe({
         next: (created) => {
           this.reimbursement.set(created);
+          this.loadPermitted(t.id);
           this.reimbursementForm.reset({
             requestedAmount: '',
             expenseDate: '',
@@ -1390,6 +1426,7 @@ export class TicketDetailComponent implements OnInit {
         },
         error: (err) => {
           this.reimbursementSubmitting.set(false);
+          this.loadPermitted(t.id);
           this.error.set(
             err?.error?.message ??
               err?.error?.errors?.RequestedAmount?.[0] ??

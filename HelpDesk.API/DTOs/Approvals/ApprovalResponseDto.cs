@@ -1,5 +1,7 @@
 using HelpDesk.API.Models.Enums;
 
+using System.Text.Json.Serialization;
+
 namespace HelpDesk.API.DTOs.Approvals;
 
 /// <summary>
@@ -27,9 +29,21 @@ public sealed class ApprovalResponseDto
 
     public ApprovalStatus ApprovalStatus { get; init; }
 
-    public string? ApprovalRemarks { get; init; }
+    public string? ApprovalRemarks { get; set; }
 
     public DateTimeOffset RequestedAtUtc { get; init; }
 
     public DateTimeOffset? DecidedAtUtc { get; init; }
+
+    /// <summary>Whether the signed-in user may approve or reject this request now.</summary>
+    public bool CanDecide { get; set; }
+
+    /// <summary>Why an administrator may not decide a pending request, when there is a reason.</summary>
+    public string? DecisionBlocker { get; set; }
+
+    [JsonIgnore]
+    public Guid TicketRequesterId { get; init; }
+
+    [JsonIgnore]
+    public Guid? TicketAssignedToId { get; init; }
 }

@@ -30,14 +30,3 @@ export function progressSteps(ticket: { status: TicketStatus; subCategoryName?: 
       : 'now'
   }));
 }
-
-/** The status changes the server's state machine allows from each status. */
-export const NEXT_STATUSES: Record<TicketStatus, TicketStatus[]> = {
-  [TicketStatus.New]: [TicketStatus.InProgress],
-  [TicketStatus.InProgress]: [TicketStatus.Blocked, TicketStatus.WaitingForApproval, TicketStatus.Resolved],
-  [TicketStatus.Blocked]: [TicketStatus.InProgress, TicketStatus.WaitingForApproval],
-  // A pending approval is decided in the approval queue, so no manual change is offered.
-  [TicketStatus.WaitingForApproval]: [],
-  [TicketStatus.Resolved]: [TicketStatus.Reopened],
-  [TicketStatus.Reopened]: [TicketStatus.InProgress]
-};

@@ -148,48 +148,15 @@ public sealed class ReimbursementService : IReimbursementService
                 return TicketOperationResult<ReimbursementDetailResponseDto>.NotFound("Ticket was not found.");
             }
 
-            var canViewTicket = isAdmin ||
-                                (isRequester && ticketInfo.RequesterId == currentUserId) ||
-                                (isAssignee && ticketInfo.AssignedToId == currentUserId);
+            var context = await TicketActionContext.LoadAsync(
+                _dbContext, ticketInfo.Id, ticketInfo.Status, ticketInfo.RequesterId, ticketInfo.AssignedToId,
+                currentUserId, roles, cancellationToken);
 
-            if (!canViewTicket)
+            var denial = TicketActionPolicy.CreateClaim(context);
+            if (denial is not null)
             {
                 await SqlServerTransactionHelper.TryRollbackAsync(transaction, _logger);
-                return TicketOperationResult<ReimbursementDetailResponseDto>.NotFound("Ticket was not found.");
-            }
-
-            if (!isAdmin && ticketInfo.RequesterId != currentUserId)
-            {
-                await SqlServerTransactionHelper.TryRollbackAsync(transaction, _logger);
-                return TicketOperationResult<ReimbursementDetailResponseDto>.Forbidden(
-                    "Only an administrator or the ticket's requester can create reimbursement details.");
-            }
-
-            if (!IsExpenseReimbursementCategory(ticketInfo.CategoryName, ticketInfo.SubCategoryName))
-            {
-                await SqlServerTransactionHelper.TryRollbackAsync(transaction, _logger);
-                return TicketOperationResult<ReimbursementDetailResponseDto>.BadRequest(
-                    "Reimbursement details are supported only for Finance & Payroll - Expense Reimbursement tickets.");
-            }
-
-            if (ticketInfo.Status != TicketStatus.New &&
-                ticketInfo.Status != TicketStatus.InProgress &&
-                ticketInfo.Status != TicketStatus.Blocked)
-            {
-                await SqlServerTransactionHelper.TryRollbackAsync(transaction, _logger);
-                return TicketOperationResult<ReimbursementDetailResponseDto>.BadRequest(
-                    $"Cannot create reimbursement details when ticket status is '{ticketInfo.Status}'.");
-            }
-
-            var alreadyExists = await _dbContext.ReimbursementDetails
-                .AsNoTracking()
-                .AnyAsync(r => r.TicketId == ticketInfo.Id, cancellationToken);
-
-            if (alreadyExists)
-            {
-                await SqlServerTransactionHelper.TryRollbackAsync(transaction, _logger);
-                return TicketOperationResult<ReimbursementDetailResponseDto>.BadRequest(
-                    "Reimbursement details already exist for this ticket.");
+                return denial.ToResult<ReimbursementDetailResponseDto>();
             }
 
             var utcNow = DateTimeOffset.UtcNow;

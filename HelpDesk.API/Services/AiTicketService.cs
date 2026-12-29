@@ -275,6 +275,15 @@ public sealed class AiTicketService : IAiTicketService
                     "Only an administrator or the currently assigned assignee can review AI priority recommendations.");
             }
 
+            // The response carries the AI explanation, which someone never reads on a ticket they raised.
+            if (ticket.RequesterId == currentUserId)
+            {
+                await SqlServerTransactionHelper.TryRollbackAsync(transaction, _logger);
+                SqlServerTransactionHelper.DetachTrackedEntries(_dbContext, ticket);
+                return TicketOperationResult<AiPriorityRecommendationResponseDto>.Forbidden(
+                    "You cannot review AI priority recommendations on a ticket you raised.");
+            }
+
             recommendation = await _dbContext.AIPriorityRecommendations
                 .OrderByDescending(r => r.CreatedAtUtc)
                 .ThenByDescending(r => r.Id)
@@ -764,7 +773,9 @@ public sealed class AiTicketService : IAiTicketService
         }
 
         var isAssignedToCaller = isAssignee && visibleTicket.AssignedToId == currentUserId;
-        if (!isAdmin && !isAssignedToCaller)
+
+        // Summaries draw on internal comments, so a requester never reads them on their own ticket.
+        if (visibleTicket.RequesterId == currentUserId || (!isAdmin && !isAssignedToCaller))
         {
             return TicketOperationResult<T>.Forbidden(
                 "Only an administrator or the currently assigned assignee can access ticket AI features.");

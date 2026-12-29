@@ -1,3 +1,4 @@
+import { permittedActions } from '../../testing/permitted-actions';
 import { flushBackgroundRequests } from '../../testing/background-requests';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
@@ -385,6 +386,7 @@ describe('Assignee Availability & Admin Ticket Assignments', () => {
         assigneeName,
         createdAtUtc: '2026-12-03T00:00:00Z'
       });
+      httpMock.expectOne('/api/tickets/t-1/permitted-actions').flush(permittedActions());
       httpMock.expectOne('/api/tickets/t-1/comments').flush({ items: [], page: 1, pageSize: 10, totalCount: 0, totalPages: 0 });
       httpMock.expectOne('/api/tickets/t-1/attachments').flush([]);
       httpMock.expectOne('/api/tickets/t-1/reimbursement').flush({}, { status: 404, statusText: 'Not Found' });

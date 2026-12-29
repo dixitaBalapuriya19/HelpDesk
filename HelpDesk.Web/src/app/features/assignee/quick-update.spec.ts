@@ -4,6 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideRouter } from '@angular/router';
 import { Ticket, TicketStatus } from '../../core/models/helpdesk.models';
 import { AssigneeDashboardComponent } from './assignee-dashboard.component';
+import { permittedActions } from '../../testing/permitted-actions';
 
 describe('AssigneeDashboardComponent quick update', () => {
   const ticket = { id: 't-1', ticketNumber: 'HD-1', status: TicketStatus.InProgress } as Ticket;
@@ -20,6 +21,9 @@ describe('AssigneeDashboardComponent quick update', () => {
   function setup() {
     const comp = TestBed.createComponent(AssigneeDashboardComponent).componentInstance;
     comp.openQuick(ticket);
+    httpMock.expectOne('/api/tickets/t-1/permitted-actions').flush(
+      permittedActions({ allowedStatuses: [TicketStatus.Blocked, TicketStatus.Resolved], canAccessInternalNotes: true })
+    );
     return comp;
   }
 
@@ -42,6 +46,8 @@ describe('AssigneeDashboardComponent quick update', () => {
     httpMock
       .expectOne('/api/tickets/t-1/status')
       .flush({ message: 'Approval is required.' }, { status: 400, statusText: 'Bad Request' });
+    // The ticket may have changed, so what is allowed is read again.
+    httpMock.expectOne('/api/tickets/t-1/permitted-actions').flush(permittedActions());
 
     expect(comp.quickError()).toBe('Approval is required.');
     expect(comp.quickReply).toBe('');

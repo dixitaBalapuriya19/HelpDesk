@@ -69,6 +69,7 @@ public sealed class AssignmentRecommendationService : IAssignmentRecommendationS
             {
                 t.Id,
                 t.TicketNumber,
+                t.RequesterId,
                 t.SubCategoryId,
                 SubCategoryName = t.SubCategory.Name,
                 CategoryName = t.SubCategory.Category.Name,
@@ -81,6 +82,14 @@ public sealed class AssignmentRecommendationService : IAssignmentRecommendationS
         if (ticket is null)
         {
             return TicketOperationResult<AssignmentRecommendationResponseDto>.NotFound("Ticket was not found.");
+        }
+
+        // Candidate workloads and reasoning are staff content, withheld on a ticket the caller raised.
+        // Assigning the ticket is unaffected.
+        if (ticket.RequesterId == adminUserId)
+        {
+            return TicketOperationResult<AssignmentRecommendationResponseDto>.Forbidden(
+                "Assignment recommendations are not available on a ticket you raised.");
         }
 
         var normalizedAssigneeRole = AppRoles.Assignee.ToUpperInvariant();

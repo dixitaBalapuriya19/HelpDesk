@@ -6,6 +6,7 @@ import { forkJoin } from 'rxjs';
 import { AuthService } from '../../core/services/auth.service';
 import { TicketService } from '../../core/services/ticket.service';
 import {
+  PermittedActions,
   AssigneeAvailability,
   AssigneeDashboardSummary,
   Ticket,
@@ -16,7 +17,6 @@ import {
   getTicketStatusCssClass,
   getTicketStatusLabel
 } from '../../core/models/helpdesk.models';
-import { NEXT_STATUSES } from '../../core/utils/progress';
 import { getTicketAttention } from '../../core/utils/workflow';
 
 interface StatusSegment {
@@ -128,24 +128,34 @@ interface StatusSegment {
                 <button type="button" class="btn btn-sm" (click)="quickTicket.set(null)">Close</button>
               </div>
               <p class="meta-text"><strong>{{ q.title }}</strong><br />{{ q.requesterName }}. {{ statusLabel(q.status) }}.</p>
-              @if (nextStatuses(q).length) {
-                <div class="field">
-                  <label for="quickStatus">Move to</label>
-                  <select id="quickStatus" [(ngModel)]="quickStatus">
-                    <option [ngValue]="null">Keep {{ statusLabel(q.status) }}</option>
-                    @for (next of nextStatuses(q); track next) {
-                      <option [ngValue]="next">{{ statusLabel(next) }}</option>
-                    }
-                  </select>
-                </div>
+              @if (quickActions(); as actions) {
+                @if (actions.allowedStatuses.length) {
+                  <div class="field">
+                    <label for="quickStatus">Move to</label>
+                    <select id="quickStatus" [(ngModel)]="quickStatus">
+                      <option [ngValue]="null">Keep {{ statusLabel(q.status) }}</option>
+                      @for (next of actions.allowedStatuses; track next) {
+                        <option [ngValue]="next">{{ statusLabel(next) }}</option>
+                      }
+                    </select>
+                  </div>
+                }
+                @if (actions.statusBlocker) {
+                  <p class="alert alert-info">{{ actions.statusBlocker }}</p>
+                }
+              } @else if (quickActionsError()) {
+                <p class="alert alert-info">{{ quickActionsError() }}</p>
               } @else {
-                <p class="alert alert-info">Status cannot be changed by hand while an approval is pending.</p>
+                <p class="meta-text">Checking what can be changed...</p>
               }
               <div class="field">
                 <label for="quickReply">Reply</label>
                 <textarea id="quickReply" rows="4" [(ngModel)]="quickReply" placeholder="Write a reply"></textarea>
               </div>
-              <label class="checkbox-label"><input type="checkbox" [(ngModel)]="quickInternal" /> Internal note (hidden from requester)</label>
+              @if (quickActions()?.canAccessInternalNotes) {
+                <label class="checkbox-label"><input type="checkbox" [(ngModel)]="quickInternal" /> Internal staff note (hidden from requester)</label>
+              }
+              <p class="meta-text">{{ quickInternal ? 'Only staff will see this.' : 'Public update: the requester will see this.' }}</p>
               @if (quickError()) {
                 <div class="alert alert-error" role="alert">{{ quickError() }}</div>
               }
@@ -306,6 +316,8 @@ export class AssigneeDashboardComponent implements OnInit {
   readonly quickSaving = signal(false);
   readonly quickError = signal<string | null>(null);
   readonly quickMessage = signal<string | null>(null);
+  readonly quickActions = signal<PermittedActions | null>(null);
+  readonly quickActionsError = signal<string | null>(null);
   readonly availabilitySaving = signal(false);
   quickStatus: TicketStatus | null = null;
   quickReply = '';
@@ -315,10 +327,6 @@ export class AssigneeDashboardComponent implements OnInit {
     return getTicketAttention(ticket, 'Assignee');
   }
 
-  nextStatuses(ticket: Ticket): TicketStatus[] {
-    return NEXT_STATUSES[ticket.status] ?? [];
-  }
-
   openQuick(ticket: Ticket): void {
     this.quickTicket.set(ticket);
     this.quickStatus = null;
@@ -326,6 +334,22 @@ export class AssigneeDashboardComponent implements OnInit {
     this.quickInternal = false;
     this.quickError.set(null);
     this.quickMessage.set(null);
+    this.loadQuickActions(ticket.id);
+  }
+
+  private loadQuickActions(ticketId: string): void {
+    this.quickActions.set(null);
+    this.quickActionsError.set(null);
+    this.ticketService.getPermittedActions(ticketId).subscribe({
+      next: (actions) => {
+        // A slow answer for a ticket that is no longer open in the panel is ignored.
+        if (this.quickTicket()?.id === ticketId) this.quickActions.set(actions);
+      },
+      error: (err) => {
+        if (this.quickTicket()?.id !== ticketId) return;
+        this.quickActionsError.set(err?.error?.message ?? 'Could not check which statuses are available.');
+      }
+    });
   }
 
   saveQuick(ticket: Ticket): void {
@@ -347,7 +371,15 @@ export class AssigneeDashboardComponent implements OnInit {
     };
     const changeStatus = (): void => {
       if (status === null) return done();
-      this.ticketService.updateStatus(ticket.id, status).subscribe({ next: done, error: fail('Failed to update status.') });
+      this.ticketService.updateStatus(ticket.id, status).subscribe({
+        next: done,
+        error: (err) => {
+          fail('Failed to update status.')(err);
+          // The ticket may have changed since the panel opened.
+          this.quickStatus = null;
+          this.loadQuickActions(ticket.id);
+        }
+      });
     };
 
     // The reply goes first, so a refused status change never loses what was written.

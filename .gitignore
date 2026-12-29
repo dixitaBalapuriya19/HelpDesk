@@ -43,6 +43,7 @@ TestResults/
 **/.auth/
 artifacts/
 coverage/
+/docs/
 *.trx
 *.coverage
 *.coveragexml

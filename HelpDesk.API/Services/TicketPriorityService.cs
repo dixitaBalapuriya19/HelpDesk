@@ -224,13 +224,15 @@ public sealed class TicketPriorityService : ITicketPriorityService
             return TicketOperationResult<IReadOnlyList<TicketPriorityHistoryDto>>.NotFound("Ticket was not found.");
         }
 
-        var ticketExistsAndVisible = await TicketService.ApplyVisibilityFilter(
+        var visibleTicket = await TicketService.ApplyVisibilityFilter(
                 _dbContext.Tickets.AsNoTracking(),
                 currentUserId,
                 roles)
-            .AnyAsync(t => t.Id == ticketId, cancellationToken);
+            .Where(t => t.Id == ticketId)
+            .Select(t => new { t.RequesterId, t.AssignedToId })
+            .FirstOrDefaultAsync(cancellationToken);
 
-        if (!ticketExistsAndVisible)
+        if (visibleTicket is null)
         {
             return TicketOperationResult<IReadOnlyList<TicketPriorityHistoryDto>>.NotFound("Ticket was not found.");
         }
@@ -252,6 +254,15 @@ public sealed class TicketPriorityService : ITicketPriorityService
                 ChangedAtUtc = h.ChangedAtUtc
             })
             .ToListAsync(cancellationToken);
+
+        if (!TicketCommentService.CanAccessInternalComments(
+                currentUserId, roles, visibleTicket.RequesterId, visibleTicket.AssignedToId))
+        {
+            foreach (var item in history)
+            {
+                item.Reason = null;
+            }
+        }
 
         return TicketOperationResult<IReadOnlyList<TicketPriorityHistoryDto>>.Success(history);
     }

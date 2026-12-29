@@ -33,8 +33,38 @@ public sealed class ApprovalService : IApprovalService
             ApprovalStatus = a.ApprovalStatus,
             ApprovalRemarks = a.ApprovalRemarks,
             RequestedAtUtc = a.RequestedAtUtc,
-            DecidedAtUtc = a.DecidedAtUtc
+            DecidedAtUtc = a.DecidedAtUtc,
+            TicketRequesterId = a.Ticket.RequesterId,
+            TicketAssignedToId = a.Ticket.AssignedToId
         };
+
+    /// <summary>Fills in what depends on who is asking.</summary>
+    private static ApprovalResponseDto? ForViewer(ApprovalResponseDto? dto, Guid viewerId, IReadOnlySet<string> roles)
+    {
+        if (dto is null)
+        {
+            return null;
+        }
+
+        if (!TicketCommentService.CanAccessInternalComments(
+                viewerId, roles, dto.TicketRequesterId, dto.TicketAssignedToId))
+        {
+            dto.ApprovalRemarks = null;
+        }
+
+        if (roles.Contains(AppRoles.Admin) &&
+            dto.ApprovalStatus == ApprovalStatus.Pending &&
+            dto.TicketStatus == TicketStatus.WaitingForApproval)
+        {
+            dto.DecisionBlocker = TicketActionPolicy.SelfDecisionBlocker(
+                viewerId,
+                dto.TicketRequesterId,
+                dto.RequestedByUserId);
+            dto.CanDecide = dto.DecisionBlocker is null;
+        }
+
+        return dto;
+    }
 
     private readonly HelpDeskDbContext _dbContext;
     private readonly INotificationService _notificationService;
@@ -83,7 +113,6 @@ public sealed class ApprovalService : IApprovalService
 
         var isAdmin = roles.Contains(AppRoles.Admin);
         var isAssignee = roles.Contains(AppRoles.Assignee);
-        var isRequester = roles.Contains(AppRoles.Requester);
 
         if (!isAdmin && !isAssignee)
         {
@@ -126,87 +155,16 @@ public sealed class ApprovalService : IApprovalService
                     return TicketOperationResult<ApprovalResponseDto>.NotFound("Ticket was not found.");
                 }
 
-                var isAssignedToCaller = isAssignee && ticket.AssignedToId == currentUserId;
-                var canViewTicket = isAdmin || isAssignedToCaller || (isRequester && ticket.RequesterId == currentUserId);
+                var context = await TicketActionContext.LoadAsync(
+                    _dbContext, ticket.Id, ticket.Status, ticket.RequesterId, ticket.AssignedToId,
+                    currentUserId, roles, cancellationToken);
 
-                if (!canViewTicket)
+                var denial = TicketActionPolicy.RequestApproval(context);
+                if (denial is not null)
                 {
                     await SqlServerTransactionHelper.TryRollbackAsync(transaction, _logger);
                     SqlServerTransactionHelper.DetachTrackedEntries(_dbContext, ticket);
-                    return TicketOperationResult<ApprovalResponseDto>.NotFound("Ticket was not found.");
-                }
-
-                if (!isAdmin && !isAssignedToCaller)
-                {
-                    await SqlServerTransactionHelper.TryRollbackAsync(transaction, _logger);
-                    SqlServerTransactionHelper.DetachTrackedEntries(_dbContext, ticket);
-                    return TicketOperationResult<ApprovalResponseDto>.Forbidden(
-                        "Only an administrator or the currently assigned assignee can create approval requests.");
-                }
-
-                if (ticket.Status != TicketStatus.InProgress &&
-                    ticket.Status != TicketStatus.Blocked &&
-                    ticket.Status != TicketStatus.WaitingForApproval)
-                {
-                    var currentStatus = ticket.Status;
-                    await SqlServerTransactionHelper.TryRollbackAsync(transaction, _logger);
-                    SqlServerTransactionHelper.DetachTrackedEntries(_dbContext, ticket);
-                    return TicketOperationResult<ApprovalResponseDto>.BadRequest(
-                        $"Cannot initiate an approval request when ticket status is '{currentStatus}'.");
-                }
-
-                var approvalStatuses = await _dbContext.Approvals
-                    .AsNoTracking()
-                    .Where(a => a.TicketId == ticket.Id)
-                    .Select(a => a.ApprovalStatus)
-                    .ToListAsync(cancellationToken);
-
-                var hasPendingApproval = approvalStatuses.Contains(ApprovalStatus.Pending);
-
-                if (hasPendingApproval)
-                {
-                    await SqlServerTransactionHelper.TryRollbackAsync(transaction, _logger);
-                    SqlServerTransactionHelper.DetachTrackedEntries(_dbContext, ticket);
-                    return TicketOperationResult<ApprovalResponseDto>.BadRequest(
-                        "A pending approval request already exists for this ticket.");
-                }
-
-                var categoryInfo = await _dbContext.SubCategories
-                    .AsNoTracking()
-                    .Where(sc => sc.Id == ticket.SubCategoryId)
-                    .Select(sc => new
-                    {
-                        CategoryName = sc.Category.Name,
-                        SubCategoryName = sc.Name
-                    })
-                    .FirstOrDefaultAsync(cancellationToken);
-
-                if (categoryInfo is not null &&
-                    ReimbursementService.IsExpenseReimbursementCategory(categoryInfo.CategoryName, categoryInfo.SubCategoryName))
-                {
-                    var reimbursement = await _dbContext.ReimbursementDetails
-                        .AsNoTracking()
-                        .Where(r => r.TicketId == ticket.Id)
-                        .Select(r => new { r.Id, r.ApprovedAmount })
-                        .FirstOrDefaultAsync(cancellationToken);
-
-                    if (reimbursement is null)
-                    {
-                        await SqlServerTransactionHelper.TryRollbackAsync(transaction, _logger);
-                        SqlServerTransactionHelper.DetachTrackedEntries(_dbContext, ticket);
-                        return TicketOperationResult<ApprovalResponseDto>.BadRequest(
-                            "Reimbursement details must be created before initiating an approval request.");
-                    }
-
-                    var hasApprovedApproval = approvalStatuses.Contains(ApprovalStatus.Approved);
-
-                    if (reimbursement.ApprovedAmount.HasValue || hasApprovedApproval)
-                    {
-                        await SqlServerTransactionHelper.TryRollbackAsync(transaction, _logger);
-                        SqlServerTransactionHelper.DetachTrackedEntries(_dbContext, ticket);
-                        return TicketOperationResult<ApprovalResponseDto>.BadRequest(
-                            "Cannot create a new approval request after the reimbursement has been approved.");
-                    }
+                    return denial.ToResult<ApprovalResponseDto>();
                 }
 
                 var now = DateTimeOffset.UtcNow;
@@ -224,7 +182,7 @@ public sealed class ApprovalService : IApprovalService
                         OldStatus = oldStatus,
                         NewStatus = TicketStatus.WaitingForApproval,
                         ChangedByUserId = currentUserId,
-                        Remarks = "Status automatically updated to WaitingForApproval upon approval request creation.",
+                        Remarks = SystemStatusRemarks.ApprovalRequested,
                         ChangedAtUtc = now
                     };
 
@@ -280,7 +238,7 @@ public sealed class ApprovalService : IApprovalService
 
                 committedTicketNumber = ticket.TicketNumber;
                 committedRequesterId = ticket.RequesterId;
-                createdDto = await LoadApprovalDtoAsync(approval.Id, cancellationToken);
+                createdDto = ForViewer(await LoadApprovalDtoAsync(approval.Id, cancellationToken), currentUserId, roles);
             }
             catch (Exception)
             {
@@ -362,7 +320,7 @@ public sealed class ApprovalService : IApprovalService
             .OrderBy(a => a.RequestedAtUtc)
             .ThenBy(a => a.Id);
 
-        var result = await GetPagedApprovalsAsync(query, page, effectivePageSize, cancellationToken);
+        var result = await GetPagedApprovalsAsync(query, page, effectivePageSize, currentUserId, roles, cancellationToken);
         return TicketOperationResult<ApprovalHistoryResponseDto>.Success(result);
     }
 
@@ -409,7 +367,7 @@ public sealed class ApprovalService : IApprovalService
             .OrderBy(a => a.RequestedAtUtc)
             .ThenBy(a => a.Id);
 
-        var result = await GetPagedApprovalsAsync(query, page, effectivePageSize, cancellationToken);
+        var result = await GetPagedApprovalsAsync(query, page, effectivePageSize, currentUserId, roles, cancellationToken);
         return TicketOperationResult<ApprovalHistoryResponseDto>.Success(result);
     }
 
@@ -486,7 +444,7 @@ public sealed class ApprovalService : IApprovalService
             .OrderByDescending(a => a.RequestedAtUtc)
             .ThenByDescending(a => a.Id);
 
-        var result = await GetPagedApprovalsAsync(ordered, queryParameters.Page, effectivePageSize, cancellationToken);
+        var result = await GetPagedApprovalsAsync(ordered, queryParameters.Page, effectivePageSize, currentUserId, roles, cancellationToken);
         return TicketOperationResult<ApprovalHistoryResponseDto>.Success(result);
     }
 
@@ -609,12 +567,16 @@ public sealed class ApprovalService : IApprovalService
                     return TicketOperationResult<ApprovalResponseDto>.NotFound("Ticket was not found.");
                 }
 
-                if (ticket.RequesterId == currentUserId)
+                var selfDecisionBlocker = TicketActionPolicy.SelfDecisionBlocker(
+                    currentUserId,
+                    ticket.RequesterId,
+                    approval.RequestedByUserId);
+
+                if (selfDecisionBlocker is not null)
                 {
                     await SqlServerTransactionHelper.TryRollbackAsync(transaction, _logger);
                     SqlServerTransactionHelper.DetachTrackedEntries(_dbContext, approval, ticket);
-                    return TicketOperationResult<ApprovalResponseDto>.Forbidden(
-                        "Administrators cannot approve or reject their own tickets.");
+                    return TicketOperationResult<ApprovalResponseDto>.Forbidden(selfDecisionBlocker);
                 }
 
                 if (approval.ApprovalStatus != ApprovalStatus.Pending)
@@ -717,8 +679,8 @@ public sealed class ApprovalService : IApprovalService
                     NewStatus = TicketStatus.InProgress,
                     ChangedByUserId = currentUserId,
                     Remarks = targetDecision == ApprovalStatus.Approved
-                        ? "Approval request approved."
-                        : "Approval request rejected.",
+                        ? SystemStatusRemarks.ApprovalApproved
+                        : SystemStatusRemarks.ApprovalRejected,
                     ChangedAtUtc = now
                 };
 
@@ -767,7 +729,7 @@ public sealed class ApprovalService : IApprovalService
                 committedTicketNumber = ticket.TicketNumber;
                 isApprovedDecision = isApproved;
                 emailDecisionCandidates = decisionCandidates;
-                decidedDto = await LoadApprovalDtoAsync(approval.Id, cancellationToken);
+                decidedDto = ForViewer(await LoadApprovalDtoAsync(approval.Id, cancellationToken), currentUserId, roles);
             }
             catch (Exception)
             {
@@ -828,6 +790,8 @@ public sealed class ApprovalService : IApprovalService
         IOrderedQueryable<Approval> query,
         int page,
         int effectivePageSize,
+        Guid viewerId,
+        IReadOnlySet<string> viewerRoles,
         CancellationToken cancellationToken)
     {
         var totalCount = await query.CountAsync(cancellationToken);
@@ -842,6 +806,11 @@ public sealed class ApprovalService : IApprovalService
                 .Take(effectivePageSize)
                 .Select(ApprovalProjection)
                 .ToListAsync(cancellationToken);
+
+        foreach (var item in items)
+        {
+            ForViewer(item, viewerId, viewerRoles);
+        }
 
         return new ApprovalHistoryResponseDto
         {

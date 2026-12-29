@@ -598,6 +598,14 @@ public sealed class TicketAssignmentService : ITicketAssignmentService
             canViewHistory = false;
         }
 
+        // A requester does not read staff assignment notes on their own ticket, whatever other roles they hold.
+        if (canViewHistory)
+        {
+            canViewHistory = !await _dbContext.Tickets
+                .AsNoTracking()
+                .AnyAsync(t => t.Id == ticketId && t.RequesterId == currentUserId, cancellationToken);
+        }
+
         if (!canViewHistory)
         {
             return TicketOperationResult<IReadOnlyList<TicketAssignmentHistoryDto>>.NotFound("Ticket was not found.");

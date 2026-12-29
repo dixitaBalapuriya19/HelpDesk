@@ -1,3 +1,4 @@
+import { permittedActions } from '../../testing/permitted-actions';
 import { flushBackgroundRequests } from '../../testing/background-requests';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
@@ -74,6 +75,7 @@ describe('TicketDetailComponent — Route Reuse Regression (Phase 10.1)', () => 
       updatedAtUtc: null,
       resolvedAtUtc: null
     });
+    httpMock.expectOne('/api/tickets/t-1/permitted-actions').flush(permittedActions());
     httpMock.expectOne('/api/tickets/t-1/comments').flush({
       items: [
         {
@@ -123,6 +125,7 @@ describe('TicketDetailComponent — Route Reuse Regression (Phase 10.1)', () => 
       updatedAtUtc: null,
       resolvedAtUtc: null
     });
+    httpMock.expectOne('/api/tickets/t-2/permitted-actions').flush(permittedActions());
     httpMock.expectOne('/api/tickets/t-2/comments').flush({ items: [], page: 1, pageSize: 10, totalCount: 0, totalPages: 0 });
     httpMock.expectOne('/api/tickets/t-2/attachments').flush([]);
     httpMock.expectOne('/api/tickets/t-2/reimbursement').flush({}, { status: 404, statusText: 'Not Found' });
@@ -169,6 +172,7 @@ describe('TicketDetailComponent — Route Reuse Regression (Phase 10.1)', () => 
       updatedAtUtc: null,
       resolvedAtUtc: null
     });
+    httpMock.expectOne('/api/tickets/t-2/permitted-actions').flush(permittedActions());
     httpMock.expectOne('/api/tickets/t-2/comments').flush({ items: [], page: 1, pageSize: 10, totalCount: 0, totalPages: 0 });
     httpMock.expectOne('/api/tickets/t-2/attachments').flush([]);
     httpMock.expectOne('/api/tickets/t-2/reimbursement').flush({}, { status: 404, statusText: 'Not Found' });

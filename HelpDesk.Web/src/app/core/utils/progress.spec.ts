@@ -1,5 +1,5 @@
 import { TicketStatus } from '../models/helpdesk.models';
-import { NEXT_STATUSES, progressSteps } from './progress';
+import { progressSteps } from './progress';
 
 describe('progressSteps', () => {
   const states = (status: TicketStatus, subCategoryName = 'Payroll') =>
@@ -20,9 +20,4 @@ describe('progressSteps', () => {
     expect(states(TicketStatus.Reopened)).toContain('Reopened:stop');
   });
 
-  it('offers only the transitions the server allows, and none while approval is pending', () => {
-    expect(NEXT_STATUSES[TicketStatus.New]).toEqual([TicketStatus.InProgress]);
-    expect(NEXT_STATUSES[TicketStatus.WaitingForApproval]).toEqual([]);
-    expect(NEXT_STATUSES[TicketStatus.Resolved]).toEqual([TicketStatus.Reopened]);
-  });
 });

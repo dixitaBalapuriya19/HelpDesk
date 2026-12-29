@@ -1,3 +1,4 @@
+import { permittedActions } from '../../testing/permitted-actions';
 import { flushBackgroundRequests } from '../../testing/background-requests';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
@@ -73,6 +74,7 @@ describe('Admin Unassignment UI (Phase 10.2.2)', () => {
       updatedAtUtc: null,
       resolvedAtUtc: status === TicketStatus.Resolved ? '2026-12-12T09:00:00Z' : null
     });
+    httpMock.expectOne('/api/tickets/t-unassign/permitted-actions').flush(permittedActions());
     httpMock.expectOne('/api/tickets/t-unassign/comments').flush({
       items: [],
       page: 1,

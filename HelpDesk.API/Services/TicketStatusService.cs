@@ -17,39 +17,6 @@ public sealed class TicketStatusService : ITicketStatusService
 {
     private const int MaxRemarksLength = 500;
 
-    private static readonly IReadOnlyDictionary<TicketStatus, IReadOnlySet<TicketStatus>> AllowedTransitions =
-        new Dictionary<TicketStatus, IReadOnlySet<TicketStatus>>
-        {
-            [TicketStatus.New] = new HashSet<TicketStatus>
-            {
-                TicketStatus.InProgress
-            },
-            [TicketStatus.InProgress] = new HashSet<TicketStatus>
-            {
-                TicketStatus.Blocked,
-                TicketStatus.WaitingForApproval,
-                TicketStatus.Resolved
-            },
-            [TicketStatus.Blocked] = new HashSet<TicketStatus>
-            {
-                TicketStatus.InProgress,
-                TicketStatus.WaitingForApproval
-            },
-            [TicketStatus.WaitingForApproval] = new HashSet<TicketStatus>
-            {
-                TicketStatus.InProgress,
-                TicketStatus.Resolved
-            },
-            [TicketStatus.Resolved] = new HashSet<TicketStatus>
-            {
-                TicketStatus.Reopened
-            },
-            [TicketStatus.Reopened] = new HashSet<TicketStatus>
-            {
-                TicketStatus.InProgress
-            }
-        };
-
     private readonly HelpDeskDbContext _dbContext;
     private readonly INotificationService _notificationService;
     private readonly IEmailService _emailService;
@@ -171,131 +138,30 @@ public sealed class TicketStatusService : ITicketStatusService
                     return TicketOperationResult<TicketResponseDto>.NotFound("Ticket was not found.");
                 }
 
-                var isRequesterOnlyActor = !isAdmin && !isAssignedToCaller;
                 var targetStatus = request.NewStatus.Value;
+                var context = await TicketActionContext.LoadAsync(
+                    _dbContext, ticket.Id, ticket.Status, ticket.RequesterId, ticket.AssignedToId,
+                    currentUserId, roles, cancellationToken);
+                var isRequesterOnlyActor = context.IsRequesterOnlyActor;
 
-                if (isRequesterOnlyActor)
-                {
-                    if (targetStatus != TicketStatus.Reopened && targetStatus != TicketStatus.InProgress)
-                    {
-                        await SqlServerTransactionHelper.TryRollbackAsync(transaction, _logger);
-                        SqlServerTransactionHelper.DetachTrackedEntries(_dbContext, ticket);
-                        return TicketOperationResult<TicketResponseDto>.Forbidden(
-                            "Requesters can only reopen their own resolved tickets.");
-                    }
-
-                    if (ticket.Status != TicketStatus.Resolved)
-                    {
-                        await SqlServerTransactionHelper.TryRollbackAsync(transaction, _logger);
-                        SqlServerTransactionHelper.DetachTrackedEntries(_dbContext, ticket);
-
-                        if (targetStatus == TicketStatus.Reopened)
-                        {
-                            return TicketOperationResult<TicketResponseDto>.Conflict(
-                                $"Only resolved tickets can be reopened. Current status is '{ticket.Status}'.");
-                        }
-
-                        return TicketOperationResult<TicketResponseDto>.Forbidden(
-                            "Requesters can only reopen their own resolved tickets.");
-                    }
-                }
-                else
-                {
-                    if (ticket.Status == targetStatus)
-                    {
-                        await SqlServerTransactionHelper.TryRollbackAsync(transaction, _logger);
-                        SqlServerTransactionHelper.DetachTrackedEntries(_dbContext, ticket);
-
-                        var currentDto = await LoadTicketDtoAsync(ticket.Id, cancellationToken);
-                        return currentDto is null
-                            ? TicketOperationResult<TicketResponseDto>.NotFound("Ticket was not found.")
-                            : TicketOperationResult<TicketResponseDto>.Success(currentDto);
-                    }
-
-                    if (!IsTransitionAllowed(ticket.Status, targetStatus))
-                    {
-                        var currentStatus = ticket.Status;
-                        await SqlServerTransactionHelper.TryRollbackAsync(transaction, _logger);
-                        SqlServerTransactionHelper.DetachTrackedEntries(_dbContext, ticket);
-                        return TicketOperationResult<TicketResponseDto>.Conflict(
-                            $"Status transition from '{currentStatus}' to '{targetStatus}' is not allowed.");
-                    }
-                }
-
-                var approvalStatuses = await _dbContext.Approvals
-                    .AsNoTracking()
-                    .Where(a => a.TicketId == ticket.Id)
-                    .OrderByDescending(a => a.RequestedAtUtc)
-                    .ThenByDescending(a => a.Id)
-                    .Select(a => a.ApprovalStatus)
-                    .ToListAsync(cancellationToken);
-
-                var hasPendingApproval = approvalStatuses.Contains(ApprovalStatus.Pending);
-
-                if (hasPendingApproval)
+                // Staff choosing the status the ticket already has changes nothing.
+                if (!isRequesterOnlyActor && ticket.Status == targetStatus)
                 {
                     await SqlServerTransactionHelper.TryRollbackAsync(transaction, _logger);
                     SqlServerTransactionHelper.DetachTrackedEntries(_dbContext, ticket);
-                    return TicketOperationResult<TicketResponseDto>.BadRequest(
-                        "Cannot manually change ticket status while an approval request is pending.");
+
+                    var currentDto = await LoadTicketDtoAsync(ticket.Id, cancellationToken);
+                    return currentDto is null
+                        ? TicketOperationResult<TicketResponseDto>.NotFound("Ticket was not found.")
+                        : TicketOperationResult<TicketResponseDto>.Success(currentDto);
                 }
 
-                if (targetStatus == TicketStatus.Resolved)
+                var denial = TicketActionPolicy.StatusChange(context, targetStatus);
+                if (denial is not null)
                 {
-                    var categoryInfo = await _dbContext.SubCategories
-                        .AsNoTracking()
-                        .Where(sc => sc.Id == ticket.SubCategoryId)
-                        .Select(sc => new
-                        {
-                            CategoryName = sc.Category.Name,
-                            SubCategoryName = sc.Name
-                        })
-                        .FirstOrDefaultAsync(cancellationToken);
-
-                    if (categoryInfo is not null &&
-                        ReimbursementService.IsExpenseReimbursementCategory(categoryInfo.CategoryName, categoryInfo.SubCategoryName))
-                    {
-                        var reimbursementDetail = await _dbContext.ReimbursementDetails
-                            .AsNoTracking()
-                            .Where(r => r.TicketId == ticket.Id)
-                            .Select(r => new
-                            {
-                                r.RequestedAmount,
-                                r.ApprovedAmount
-                            })
-                            .FirstOrDefaultAsync(cancellationToken);
-
-                        if (reimbursementDetail is null)
-                        {
-                            await SqlServerTransactionHelper.TryRollbackAsync(transaction, _logger);
-                            SqlServerTransactionHelper.DetachTrackedEntries(_dbContext, ticket);
-                            return TicketOperationResult<TicketResponseDto>.BadRequest(
-                                "Reimbursement details must be created before resolving an Expense Reimbursement ticket.");
-                        }
-
-                        var approvalThreshold = await SystemSettingsService.GetEffectiveReimbursementThresholdAsync(
-                            _dbContext,
-                            cancellationToken);
-
-                        if (reimbursementDetail.RequestedAmount > approvalThreshold)
-                        {
-                            var hasApprovedApproval = approvalStatuses.Contains(ApprovalStatus.Approved);
-                            ApprovalStatus? latestApprovalStatus = approvalStatuses.Count > 0
-                                ? approvalStatuses[0]
-                                : null;
-
-                            var isApprovedWithAmount = hasApprovedApproval && reimbursementDetail.ApprovedAmount.HasValue;
-                            var isRejectedWithNoPending = latestApprovalStatus == ApprovalStatus.Rejected;
-
-                            if (!isApprovedWithAmount && !isRejectedWithNoPending)
-                            {
-                                await SqlServerTransactionHelper.TryRollbackAsync(transaction, _logger);
-                                SqlServerTransactionHelper.DetachTrackedEntries(_dbContext, ticket);
-                                return TicketOperationResult<TicketResponseDto>.BadRequest(
-                                    "Expense Reimbursement tickets exceeding the configured approval threshold cannot be resolved until an approval is approved with an approved amount or the latest approval request is rejected.");
-                            }
-                        }
-                    }
+                    await SqlServerTransactionHelper.TryRollbackAsync(transaction, _logger);
+                    SqlServerTransactionHelper.DetachTrackedEntries(_dbContext, ticket);
+                    return denial.ToResult<TicketResponseDto>();
                 }
 
                 var now = DateTimeOffset.UtcNow;
@@ -317,7 +183,7 @@ public sealed class TicketStatusService : ITicketStatusService
                         OldStatus = oldStatus,
                         NewStatus = TicketStatus.Reopened,
                         ChangedByUserId = currentUserId,
-                        Remarks = normalizedRemarks ?? "Ticket reopened by requester.",
+                        Remarks = normalizedRemarks ?? SystemStatusRemarks.ReopenedByRequester,
                         ChangedAtUtc = now
                     };
 
@@ -328,7 +194,7 @@ public sealed class TicketStatusService : ITicketStatusService
                         OldStatus = TicketStatus.Reopened,
                         NewStatus = TicketStatus.InProgress,
                         ChangedByUserId = currentUserId,
-                        Remarks = "Ticket returned to In Progress upon requester reopening.",
+                        Remarks = SystemStatusRemarks.ReturnedToInProgress,
                         ChangedAtUtc = now.AddMilliseconds(1)
                     };
 
@@ -491,13 +357,15 @@ public sealed class TicketStatusService : ITicketStatusService
             return TicketOperationResult<IReadOnlyList<TicketStatusHistoryDto>>.NotFound("Ticket was not found.");
         }
 
-        var ticketExistsAndVisible = await TicketService.ApplyVisibilityFilter(
+        var visibleTicket = await TicketService.ApplyVisibilityFilter(
                 _dbContext.Tickets.AsNoTracking(),
                 currentUserId,
                 roles)
-            .AnyAsync(t => t.Id == ticketId, cancellationToken);
+            .Where(t => t.Id == ticketId)
+            .Select(t => new { t.RequesterId, t.AssignedToId })
+            .FirstOrDefaultAsync(cancellationToken);
 
-        if (!ticketExistsAndVisible)
+        if (visibleTicket is null)
         {
             return TicketOperationResult<IReadOnlyList<TicketStatusHistoryDto>>.NotFound("Ticket was not found.");
         }
@@ -520,6 +388,21 @@ public sealed class TicketStatusService : ITicketStatusService
             })
             .ToListAsync(cancellationToken);
 
+        if (!TicketCommentService.CanAccessInternalComments(
+                currentUserId, roles, visibleTicket.RequesterId, visibleTicket.AssignedToId))
+        {
+            // The requester keeps what they wrote and what the system wrote; staff remarks are withheld.
+            foreach (var item in history)
+            {
+                if (item.ChangedByUserId != visibleTicket.RequesterId &&
+                    item.Remarks is not null &&
+                    !SystemStatusRemarks.All.Contains(item.Remarks))
+                {
+                    item.Remarks = null;
+                }
+            }
+        }
+
         return TicketOperationResult<IReadOnlyList<TicketStatusHistoryDto>>.Success(history);
     }
 
@@ -529,10 +412,6 @@ public sealed class TicketStatusService : ITicketStatusService
             .Where(t => t.Id == ticketId)
             .Select(TicketService.TicketProjection)
             .FirstOrDefaultAsync(cancellationToken);
-
-    private static bool IsTransitionAllowed(TicketStatus currentStatus, TicketStatus targetStatus) =>
-        AllowedTransitions.TryGetValue(currentStatus, out var allowedNext) &&
-        allowedNext.Contains(targetStatus);
 
     private static bool TryNormalizeRemarks(
         string? rawRemarks,

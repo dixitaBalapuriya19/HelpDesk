@@ -182,6 +182,28 @@ public class TicketsController : ControllerBase
     }
 
     /// <summary>
+    /// What the signed-in user may do on this ticket now. Follows the same visibility rules as reading it.
+    /// </summary>
+    [HttpGet("{ticketId:guid}/permitted-actions")]
+    [ProducesResponseType(typeof(PermittedActionsDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetPermittedActions(
+        Guid ticketId,
+        [FromServices] ITicketActionService ticketActionService,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetCurrentUserId(out var currentUserId))
+        {
+            return Unauthorized(new { message = "Invalid authentication token." });
+        }
+
+        var result = await ticketActionService.GetPermittedActionsAsync(ticketId, currentUserId, cancellationToken);
+
+        return result.Succeeded ? Ok(result.Data) : ToErrorResult(result);
+    }
+
+    /// <summary>
     /// Retrieves status transition history for a visible ticket in chronological order.
     /// </summary>
     [HttpGet("{ticketId:guid}/status-history")]

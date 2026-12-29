@@ -1,3 +1,4 @@
+import { permittedActions } from '../../testing/permitted-actions';
 import { flushBackgroundRequests } from '../../testing/background-requests';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
@@ -47,7 +48,7 @@ describe('TicketDetailComponent — AI Smart Assignment Recommendations (Phase 9
     );
   }
 
-  function flushInitialTicketLoad(roles: string[], assignedToId: string | null = null): void {
+  function flushInitialTicketLoad(roles: string[], assignedToId: string | null = null, ownTicket = false): void {
     httpMock.expectOne('/api/tickets/t-rec').flush({
       id: 't-rec',
       ticketNumber: 'HD-9001',
@@ -66,6 +67,7 @@ describe('TicketDetailComponent — AI Smart Assignment Recommendations (Phase 9
       updatedAtUtc: null,
       resolvedAtUtc: null
     });
+    httpMock.expectOne('/api/tickets/t-rec/permitted-actions').flush(permittedActions());
     httpMock.expectOne('/api/tickets/t-rec/comments').flush({ items: [], page: 1, pageSize: 10, totalCount: 0, totalPages: 0 });
     httpMock.expectOne('/api/tickets/t-rec/attachments').flush([]);
     httpMock.expectOne('/api/tickets/t-rec/reimbursement').flush({}, { status: 404, statusText: 'Not Found' });
@@ -94,11 +96,29 @@ describe('TicketDetailComponent — AI Smart Assignment Recommendations (Phase 9
       });
     }
 
-    if (roles.includes('Admin') || (roles.includes('Assignee') && assignedToId !== null)) {
+    if (!ownTicket && (roles.includes('Admin') || (roles.includes('Assignee') && assignedToId !== null))) {
       httpMock.expectOne('/api/tickets/t-rec/assignment/history').flush([]);
       httpMock.expectOne('/api/tickets/t-rec/ai/priority-recommendation').flush({}, { status: 404, statusText: 'Not Found' });
       httpMock.expectOne('/api/tickets/t-rec/ai/summary').flush({}, { status: 404, statusText: 'Not Found' });
     }
+  }
+
+  for (const [whose, userId, offered] of [
+    ['a ticket the Admin raised', 'u-req', false],
+    ["someone else's ticket", 'u-adm', true]
+  ] as const) {
+    it(`keeps assignment controls and ${offered ? 'offers' : 'hides'} AI ranking on ${whose}`, () => {
+      setUser(userId, ['Admin']);
+      const fixture = TestBed.createComponent(TicketDetailComponent);
+      fixture.detectChanges();
+      flushInitialTicketLoad(['Admin'], null, !offered);
+      fixture.detectChanges();
+
+      const page: HTMLElement = fixture.nativeElement;
+      expect(page.querySelector('select[aria-label="Assign to"]')).not.toBeNull();
+      expect(page.textContent).toContain('Auto-Assign');
+      expect(page.querySelector('.ai-rec-section') !== null).toBe(offered);
+    });
   }
 
   it('loads AI recommendations, allows selecting without immediate assignment, confirms via manual API, and clears stale list', () => {

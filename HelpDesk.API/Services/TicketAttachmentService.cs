@@ -75,7 +75,7 @@ public sealed class TicketAttachmentService : ITicketAttachmentService
                 currentUserId,
                 roles)
             .Where(t => t.Id == ticketId)
-            .Select(t => new { t.Id, t.AssignedToId })
+            .Select(t => new { t.Id, t.RequesterId, t.AssignedToId })
             .FirstOrDefaultAsync(cancellationToken);
 
         if (visibleTicket is null)
@@ -86,6 +86,7 @@ public sealed class TicketAttachmentService : ITicketAttachmentService
         var canAccessInternal = TicketCommentService.CanAccessInternalComments(
             currentUserId,
             roles,
+            visibleTicket.RequesterId,
             visibleTicket.AssignedToId);
 
         if (commentId.HasValue)
@@ -441,7 +442,7 @@ public sealed class TicketAttachmentService : ITicketAttachmentService
                 currentUserId,
                 roles)
             .Where(t => t.Id == ticketId)
-            .Select(t => new { t.Id, t.AssignedToId })
+            .Select(t => new { t.Id, t.RequesterId, t.AssignedToId })
             .FirstOrDefaultAsync(cancellationToken);
 
         if (visibleTicket is null)
@@ -452,6 +453,7 @@ public sealed class TicketAttachmentService : ITicketAttachmentService
         var canViewInternal = TicketCommentService.CanAccessInternalComments(
             currentUserId,
             roles,
+            visibleTicket.RequesterId,
             visibleTicket.AssignedToId);
 
         var query = _dbContext.Attachments
@@ -511,7 +513,7 @@ public sealed class TicketAttachmentService : ITicketAttachmentService
                 currentUserId,
                 roles)
             .Where(t => t.Id == ticketId)
-            .Select(t => new { t.Id, t.AssignedToId })
+            .Select(t => new { t.Id, t.RequesterId, t.AssignedToId })
             .FirstOrDefaultAsync(cancellationToken);
 
         if (visibleTicket is null)
@@ -522,6 +524,7 @@ public sealed class TicketAttachmentService : ITicketAttachmentService
         var canViewInternal = TicketCommentService.CanAccessInternalComments(
             currentUserId,
             roles,
+            visibleTicket.RequesterId,
             visibleTicket.AssignedToId);
 
         var attachment = await _dbContext.Attachments

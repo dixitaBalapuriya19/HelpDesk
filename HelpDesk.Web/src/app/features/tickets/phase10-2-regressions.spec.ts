@@ -1,3 +1,4 @@
+import { permittedActions } from '../../testing/permitted-actions';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -66,6 +67,7 @@ describe('Phase 10.2 Regressions — Reimbursement, Attachments, AI Dismiss & Gl
       updatedAtUtc: null,
       resolvedAtUtc: null
     });
+    httpMock.expectOne('/api/tickets/t-10/permitted-actions').flush(permittedActions());
     httpMock.expectOne('/api/tickets/t-10/comments').flush({
       items: [],
       page: 1,
@@ -141,6 +143,7 @@ describe('Phase 10.2 Regressions — Reimbursement, Attachments, AI Dismiss & Gl
       expenseDate: '2026-12-10T00:00:00Z',
       createdAtUtc: '2026-12-12T08:10:00Z'
     });
+    httpMock.expectOne('/api/tickets/t-10/permitted-actions').flush(permittedActions());
 
     // Submitting remains true while attachment upload is in progress
     expect(comp.reimbursementSubmitting()).toBe(true);

@@ -339,6 +339,21 @@ export interface Approval {
   approvalRemarks?: string | null;
   requestedAtUtc: string;
   decidedAtUtc?: string | null;
+  /** Whether the signed-in user may approve or reject this request now. */
+  canDecide?: boolean;
+  decisionBlocker?: string | null;
+}
+
+/** What the signed-in user may do on a ticket, as reported by the server. */
+export interface PermittedActions {
+  allowedStatuses: TicketStatus[];
+  statusBlocker?: string | null;
+  canReopen: boolean;
+  canCreateReimbursement: boolean;
+  reimbursementBlocker?: string | null;
+  canRequestApproval: boolean;
+  requestApprovalBlocker?: string | null;
+  canAccessInternalNotes: boolean;
 }
 
 export interface NotificationItem {

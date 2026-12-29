@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using HelpDesk.API.Constants;
 using HelpDesk.API.Data;
 using HelpDesk.API.DTOs.Auth;
@@ -143,6 +144,8 @@ public sealed class AuthorizationMatrixHttpTests : IAsyncLifetime
             ("RequesterA", HttpMethod.Get, $"/api/tickets/{_ticketOwnedByB}/approvals", denied, "other requester's approvals"),
             ("RequesterA", HttpMethod.Get, $"/api/tickets/{_ticketOwnedByB}/reimbursement", denied, "other requester's reimbursement"),
             ("RequesterA", HttpMethod.Get, $"/api/tickets/{_ticketOwnedByB}/status-history", denied, "other requester's status history"),
+            ("RequesterA", HttpMethod.Get, $"/api/tickets/{_ticketOwnedByB}/permitted-actions", denied, "other requester's permitted actions"),
+            ("Assignee", HttpMethod.Get, $"/api/tickets/{_ticketOwnedByB}/permitted-actions", denied, "unassigned assignee permitted actions"),
             ("RequesterB", HttpMethod.Get, $"/api/tickets/{_ticketOwnedByA}", denied, "reverse direction: B reads A's ticket"),
 
             // Assignee not assigned to the ticket.
@@ -180,6 +183,314 @@ public sealed class AuthorizationMatrixHttpTests : IAsyncLifetime
         }
 
         Assert.True(mismatches.Count == 0, "Authorization matrix mismatches:\n" + string.Join("\n", mismatches));
+    }
+
+    private readonly Dictionary<string, string> _tokens = [];
+
+    private async Task<HttpStatusCode> SendAs(string email, HttpMethod method, string path, object body)
+    {
+        using var request = new HttpRequestMessage(method, path) { Content = JsonContent.Create(body) };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await TokenFor(email));
+        using var response = await _client.SendAsync(request);
+        return response.StatusCode;
+    }
+
+    private async Task<string> TokenFor(string email)
+    {
+        if (!_tokens.TryGetValue(email, out var token))
+        {
+            _tokens[email] = token = await LoginAsync(email);
+        }
+
+        return token;
+    }
+
+    private async Task<Guid> SeedRecommendation(Guid requesterId, string number)
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<HelpDeskDbContext>();
+        var now = DateTimeOffset.UtcNow;
+        var subCategoryId = await db.SubCategories.Where(s => s.IsActive).OrderBy(s => s.Name).Select(s => s.Id).FirstAsync();
+        var ticketId = AddTicket(db, requesterId, subCategoryId, number, _assignee, now);
+        db.AIPriorityRecommendations.Add(new AIPriorityRecommendation
+        {
+            Id = Guid.NewGuid(), TicketId = ticketId, RecommendedPriority = TicketPriority.High,
+            Explanation = "AI-EXPLANATION", CreatedAtUtc = now
+        });
+        await db.SaveChangesAsync();
+        return ticketId;
+    }
+
+    [Theory]
+    [InlineData("admin@example.com", true)]
+    [InlineData("admin@example.com", false)]
+    [InlineData("assignee@example.com", true)]
+    [InlineData("assignee@example.com", false)]
+    public async Task StaffMember_CannotReviewAiPriority_OnATicketTheyRaised(string email, bool accept)
+    {
+        var ticketId = await SeedRecommendation(email.StartsWith("admin") ? _admin : _assignee, "AM-200");
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/tickets/{ticketId}/ai/priority-recommendation/review")
+        {
+            Content = JsonContent.Create(new { accept, reason = "Mine" })
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await TokenFor(email));
+
+        using var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.DoesNotContain("AI-EXPLANATION", await response.Content.ReadAsStringAsync());
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<HelpDeskDbContext>();
+        var recommendation = await db.AIPriorityRecommendations.AsNoTracking().SingleAsync(r => r.TicketId == ticketId);
+        Assert.Null(recommendation.IsAccepted);
+        Assert.Null(recommendation.ReviewedByUserId);
+        Assert.Null(recommendation.ReviewedAtUtc);
+        Assert.Equal(TicketPriority.Medium, (await db.Tickets.AsNoTracking().SingleAsync(t => t.Id == ticketId)).Priority);
+        Assert.False(await db.TicketPriorityHistories.AnyAsync(h => h.TicketId == ticketId));
+        Assert.False(await db.Notifications.AnyAsync(n => n.TicketId == ticketId));
+    }
+
+    [Theory]
+    [InlineData("admin@example.com", true)]
+    [InlineData("admin@example.com", false)]
+    [InlineData("assignee@example.com", true)]
+    [InlineData("assignee@example.com", false)]
+    public async Task Staff_StillReviewAiPriority_OnSomeoneElsesTicket(string email, bool accept)
+    {
+        var ticketId = await SeedRecommendation(_requesterA, "AM-201");
+
+        var code = await SendAs(email, HttpMethod.Post, $"/api/tickets/{ticketId}/ai/priority-recommendation/review",
+            new { accept, reason = "Agreed" });
+
+        Assert.Equal(HttpStatusCode.OK, code);
+    }
+
+    [Fact]
+    public async Task AssignmentRecommendations_AreRefusedOnTheAdminsOwnTicket_ButAssigningStillWorks()
+    {
+        var own = await SeedRecommendation(_admin, "AM-202");
+        var other = await SeedRecommendation(_requesterA, "AM-203");
+
+        Assert.Equal(HttpStatusCode.Forbidden,
+            await SendAs("admin@example.com", HttpMethod.Post, $"/api/ai/assignment/recommendations/{own}", new { }));
+        Assert.Equal(HttpStatusCode.OK,
+            await SendAs("admin@example.com", HttpMethod.Post, $"/api/ai/assignment/recommendations/{other}", new { }));
+        Assert.Equal(HttpStatusCode.Forbidden,
+            await SendAs("assignee@example.com", HttpMethod.Post, $"/api/ai/assignment/recommendations/{own}", new { }));
+
+        // Ordinary assignment management is untouched.
+        using var unassign = new HttpRequestMessage(HttpMethod.Delete, $"/api/tickets/{own}/assignment");
+        unassign.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await TokenFor("admin@example.com"));
+        using var response = await _client.SendAsync(unassign);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("admin@example.com")]
+    [InlineData("assignee@example.com")]
+    public async Task StaffMember_CannotWriteInternalComments_OnATicketTheyRaised(string email)
+    {
+        var (own, _) = await SeedStaffNotes(email.StartsWith("admin") ? _admin : _assignee, _assignee, "AM-204");
+        var (other, _) = await SeedStaffNotes(_requesterA, _assignee, "AM-205");
+
+        Assert.Equal(HttpStatusCode.Forbidden,
+            await SendAs(email, HttpMethod.Post, $"/api/tickets/{own}/comments", new { message = "note", isInternal = true }));
+        Assert.Equal(HttpStatusCode.Created,
+            await SendAs(email, HttpMethod.Post, $"/api/tickets/{own}/comments", new { message = "public", isInternal = false }));
+        Assert.Equal(HttpStatusCode.Created,
+            await SendAs(email, HttpMethod.Post, $"/api/tickets/{other}/comments", new { message = "note", isInternal = true }));
+    }
+
+    [Theory]
+    [InlineData(ApprovalStatus.Approved)]
+    [InlineData(ApprovalStatus.Rejected)]
+    public async Task Admin_CannotDecideTheirOwnRequest_ThroughTheApi(ApprovalStatus decision)
+    {
+        Guid approvalId = Guid.NewGuid();
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<HelpDeskDbContext>();
+            var now = DateTimeOffset.UtcNow;
+            var subCategoryId = await db.SubCategories.Where(s => s.IsActive).OrderBy(s => s.Name).Select(s => s.Id).FirstAsync();
+            var ticketId = AddTicket(db, _requesterA, subCategoryId, "AM-206", _assignee, now);
+            db.Tickets.Local.Single(t => t.Id == ticketId).Status = TicketStatus.WaitingForApproval;
+            db.Approvals.Add(new Approval
+            {
+                Id = approvalId, TicketId = ticketId, RequestedByUserId = _admin,
+                ApprovalStatus = ApprovalStatus.Pending, RequestedAtUtc = now
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var code = await SendAs("admin@example.com", HttpMethod.Patch, $"/api/approvals/{approvalId}/decision",
+            new { decision = (int)decision, approvalRemarks = "Because" });
+
+        Assert.Equal(HttpStatusCode.Forbidden, code);
+        await using var verify = _factory.Services.CreateAsyncScope();
+        var approval = await verify.ServiceProvider.GetRequiredService<HelpDeskDbContext>()
+            .Approvals.AsNoTracking().SingleAsync(a => a.Id == approvalId);
+        Assert.Equal(ApprovalStatus.Pending, approval.ApprovalStatus);
+        Assert.Null(approval.DecidedByUserId);
+    }
+
+    private const string StaffText = "STAFF-ONLY";
+
+    /// <summary>A ticket with staff notes of every kind, plus one public comment and one requester remark.</summary>
+    private async Task<(Guid TicketId, Guid InternalFileId)> SeedStaffNotes(Guid requesterId, Guid? assigneeId, string number)
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<HelpDeskDbContext>();
+        var now = DateTimeOffset.UtcNow;
+        var subCategoryId = await db.SubCategories.Where(s => s.IsActive).OrderBy(s => s.Name).Select(s => s.Id).FirstAsync();
+        var ticketId = AddTicket(db, requesterId, subCategoryId, number, assigneeId, now);
+
+        var internalComment = new TicketComment { Id = Guid.NewGuid(), TicketId = ticketId, UserId = _admin, Message = $"{StaffText} comment", IsInternal = true, CreatedAtUtc = now };
+        db.TicketComments.Add(internalComment);
+        db.TicketComments.Add(new TicketComment { Id = Guid.NewGuid(), TicketId = ticketId, UserId = _admin, Message = "Public update", IsInternal = false, CreatedAtUtc = now.AddSeconds(1) });
+
+        var fileId = Guid.NewGuid();
+        var relativePath = $"{ticketId:N}/{fileId:N}.txt";
+        db.Attachments.Add(new Attachment
+        {
+            Id = fileId, TicketId = ticketId, CommentId = internalComment.Id, UploadedByUserId = _admin,
+            OriginalFileName = "staff.txt", StoredFileName = $"{fileId:N}.txt", ContentType = "text/plain",
+            FileSizeBytes = 1, StoragePath = relativePath, UploadedAtUtc = now
+        });
+        Directory.CreateDirectory(Path.Combine(_attachmentRoot, $"{ticketId:N}"));
+        await File.WriteAllTextAsync(Path.Combine(_attachmentRoot, relativePath), "x");
+
+        void Status(Guid by, string remarks, int second) => db.TicketStatusHistories.Add(new TicketStatusHistory
+        {
+            Id = Guid.NewGuid(), TicketId = ticketId, OldStatus = TicketStatus.New, NewStatus = TicketStatus.InProgress,
+            ChangedByUserId = by, Remarks = remarks, ChangedAtUtc = now.AddSeconds(second)
+        });
+        var otherStaff = requesterId == _admin ? _assignee : _admin;
+        Status(otherStaff, $"{StaffText} status", 1);
+        Status(requesterId, "My own reopen reason", 2);
+        Status(_admin, SystemStatusRemarks.ApprovalApproved, 3);
+
+        db.TicketPriorityHistories.Add(new TicketPriorityHistory
+        {
+            Id = Guid.NewGuid(), TicketId = ticketId, OldPriority = TicketPriority.Low, NewPriority = TicketPriority.High,
+            ChangedByUserId = _admin, Reason = $"{StaffText} priority", ChangedAtUtc = now
+        });
+        db.Approvals.Add(new Approval
+        {
+            Id = Guid.NewGuid(), TicketId = ticketId, RequestedByUserId = _assignee, DecidedByUserId = _admin,
+            ApprovalStatus = ApprovalStatus.Rejected, ApprovalRemarks = $"{StaffText} rejection",
+            RequestedAtUtc = now, DecidedAtUtc = now
+        });
+        await db.SaveChangesAsync();
+        return (ticketId, fileId);
+    }
+
+    private async Task<(HttpStatusCode Code, string Body)> GetAs(string email, string path)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await LoginAsync(email));
+        using var response = await _client.SendAsync(request);
+        return (response.StatusCode, await response.Content.ReadAsStringAsync());
+    }
+
+    private static string[] StaffNotePaths(Guid ticketId) =>
+    [
+        $"/api/tickets/{ticketId}/comments",
+        $"/api/tickets/{ticketId}/attachments",
+        $"/api/tickets/{ticketId}/status-history",
+        $"/api/tickets/{ticketId}/priority-history",
+        $"/api/tickets/{ticketId}/approvals"
+    ];
+
+    [Fact]
+    public async Task Requester_NeverReceivesStaffNotes_ButKeepsPublicContent()
+    {
+        var (ticketId, fileId) = await SeedStaffNotes(_requesterA, _assignee, "AM-100");
+        var bodies = new List<string>();
+        foreach (var path in StaffNotePaths(ticketId))
+        {
+            var (code, body) = await GetAs("requester.a@example.com", path);
+            Assert.Equal(HttpStatusCode.OK, code);
+            Assert.False(body.Contains(StaffText) || body.Contains("staff.txt"), $"{path} leaked: {body}");
+            bodies.Add(body);
+        }
+
+        Assert.Contains("Public update", bodies[0]);
+        Assert.Contains("My own reopen reason", bodies[2]);
+        Assert.Contains(SystemStatusRemarks.ApprovalApproved, bodies[2]);
+        Assert.Contains($"\"approvalStatus\":{(int)ApprovalStatus.Rejected}", bodies[4]);
+
+        var download = await GetAs("requester.a@example.com", $"/api/tickets/{ticketId}/attachments/{fileId}/download");
+        Assert.Equal(HttpStatusCode.NotFound, download.Code);
+    }
+
+    [Theory]
+    [InlineData("assignee@example.com")]
+    [InlineData("admin@example.com")]
+    public async Task Staff_StillReadStaffNotes(string email)
+    {
+        var (ticketId, fileId) = await SeedStaffNotes(_requesterA, _assignee, "AM-101");
+        var paths = StaffNotePaths(ticketId);
+        var expected = new[] { $"{StaffText} comment", "staff.txt", $"{StaffText} status", $"{StaffText} priority", $"{StaffText} rejection" };
+
+        for (var i = 0; i < paths.Length; i++)
+        {
+            var (code, body) = await GetAs(email, paths[i]);
+            Assert.Equal(HttpStatusCode.OK, code);
+            Assert.Contains(expected[i], body);
+        }
+
+        var download = await GetAs(email, $"/api/tickets/{ticketId}/attachments/{fileId}/download");
+        Assert.Equal(HttpStatusCode.OK, download.Code);
+    }
+
+    [Theory]
+    [InlineData("admin@example.com")]
+    [InlineData("assignee@example.com")]
+    public async Task StaffMember_WhoRaisedTheTicket_GetsTheRequesterView(string email)
+    {
+        var own = email.StartsWith("admin") ? _admin : _assignee;
+        var (ticketId, fileId) = await SeedStaffNotes(own, _assignee, "AM-102");
+
+        // Staff content written by others must not reach someone who is only the requester here.
+        foreach (var path in StaffNotePaths(ticketId))
+        {
+            var (code, body) = await GetAs(email, path);
+            Assert.True(code == HttpStatusCode.OK, $"{path} answered {(int)code}");
+            Assert.False(body.Contains(StaffText) || body.Contains("staff.txt"), $"{path} leaked: {body}");
+
+            if (path.EndsWith("/status-history", StringComparison.Ordinal))
+            {
+                using var json = JsonDocument.Parse(body);
+                var remarks = json.RootElement.EnumerateArray()
+                    .OrderBy(e => e.GetProperty("changedAtUtc").GetDateTimeOffset())
+                    .Select(e => e.GetProperty("remarks").GetString())
+                    .ToArray();
+                Assert.Equal(new[] { null, "My own reopen reason", SystemStatusRemarks.ApprovalApproved }, remarks);
+            }
+
+            if (path.EndsWith("/approvals", StringComparison.Ordinal))
+            {
+                using var json = JsonDocument.Parse(body);
+                var approval = Assert.Single(json.RootElement.GetProperty("items").EnumerateArray());
+                Assert.Equal(JsonValueKind.Null, approval.GetProperty("approvalRemarks").ValueKind);
+            }
+        }
+
+        if (email.StartsWith("admin"))
+        {
+            var adminList = await GetAs(email, "/api/approvals?pageSize=100");
+            Assert.Equal(HttpStatusCode.OK, adminList.Code);
+            Assert.Contains("AM-102", adminList.Body);
+            Assert.DoesNotContain(StaffText, adminList.Body);
+        }
+
+        var download = await GetAs(email, $"/api/tickets/{ticketId}/attachments/{fileId}/download");
+        Assert.NotEqual(HttpStatusCode.OK, download.Code);
+
+        var history = await GetAs(email, $"/api/tickets/{ticketId}/assignment/history");
+        Assert.Equal(HttpStatusCode.NotFound, history.Code);
+        var summary = await GetAs(email, $"/api/tickets/{ticketId}/ai/summary");
+        Assert.Equal(HttpStatusCode.Forbidden, summary.Code);
     }
 
     [Fact]

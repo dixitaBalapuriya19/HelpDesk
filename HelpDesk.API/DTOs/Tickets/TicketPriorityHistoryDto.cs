@@ -19,7 +19,7 @@ public sealed class TicketPriorityHistoryDto
 
     public string ChangedByName { get; init; } = string.Empty;
 
-    public string? Reason { get; init; }
+    public string? Reason { get; set; }
 
     public DateTimeOffset ChangedAtUtc { get; init; }
 }

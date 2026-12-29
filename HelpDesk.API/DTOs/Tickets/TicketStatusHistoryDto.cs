@@ -19,7 +19,7 @@ public sealed class TicketStatusHistoryDto
 
     public string ChangedByName { get; init; } = string.Empty;
 
-    public string? Remarks { get; init; }
+    public string? Remarks { get; set; }
 
     public DateTimeOffset ChangedAtUtc { get; init; }
 }

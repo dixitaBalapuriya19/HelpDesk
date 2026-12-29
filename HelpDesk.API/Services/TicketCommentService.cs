@@ -111,7 +111,7 @@ public sealed class TicketCommentService : ITicketCommentService
                     return TicketOperationResult<TicketCommentResponseDto>.NotFound("Ticket was not found.");
                 }
 
-                if (isInternal && !CanAccessInternalComments(currentUserId, roles, visibleTicket.AssignedToId))
+                if (isInternal && !CanAccessInternalComments(currentUserId, roles, visibleTicket.RequesterId, visibleTicket.AssignedToId))
                 {
                     await SqlServerTransactionHelper.TryRollbackAsync(transaction, _logger);
                     return TicketOperationResult<TicketCommentResponseDto>.Forbidden(
@@ -270,7 +270,7 @@ public sealed class TicketCommentService : ITicketCommentService
                 currentUserId,
                 roles)
             .Where(t => t.Id == ticketId)
-            .Select(t => new { t.Id, t.AssignedToId })
+            .Select(t => new { t.Id, t.RequesterId, t.AssignedToId })
             .FirstOrDefaultAsync(cancellationToken);
 
         if (visibleTicket is null)
@@ -278,7 +278,7 @@ public sealed class TicketCommentService : ITicketCommentService
             return TicketOperationResult<TicketCommentListResponseDto>.NotFound("Ticket was not found.");
         }
 
-        var canViewInternal = CanAccessInternalComments(currentUserId, roles, visibleTicket.AssignedToId);
+        var canViewInternal = CanAccessInternalComments(currentUserId, roles, visibleTicket.RequesterId, visibleTicket.AssignedToId);
 
         var commentsQuery = _dbContext.TicketComments
             .AsNoTracking()
@@ -323,10 +323,16 @@ public sealed class TicketCommentService : ITicketCommentService
         });
     }
 
+    /// <summary>
+    /// Whether the user sees staff-only content on a ticket. On a ticket they raised themselves a person
+    /// is its requester, whatever other roles they hold.
+    /// </summary>
     internal static bool CanAccessInternalComments(
         Guid currentUserId,
         IReadOnlySet<string> roles,
+        Guid ticketRequesterId,
         Guid? ticketAssignedToId) =>
-        roles.Contains(AppRoles.Admin) ||
-        (roles.Contains(AppRoles.Assignee) && ticketAssignedToId == currentUserId);
+        ticketRequesterId != currentUserId &&
+        (roles.Contains(AppRoles.Admin) ||
+         (roles.Contains(AppRoles.Assignee) && ticketAssignedToId == currentUserId));
 }
