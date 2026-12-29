@@ -350,7 +350,9 @@ public sealed class ReimbursementWorkflowSqlTests : IAsyncLifetime
                         claimTicket,
                         new CreateReimbursementDetailRequestDto
                         {
-                            RequestedAmount = 10m, ExpenseDescription = "Taxi", ExpenseDate = DateTimeOffset.UtcNow
+                            RequestedAmount = 10m,
+                            ExpenseDescription = "Taxi",
+                            ExpenseDate = DateTimeOffset.UtcNow
                         },
                         actor);
                     Assert.True(actions.CanCreateReimbursement == created.Succeeded,

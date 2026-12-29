@@ -214,8 +214,11 @@ public sealed class AuthorizationMatrixHttpTests : IAsyncLifetime
         var ticketId = AddTicket(db, requesterId, subCategoryId, number, _assignee, now);
         db.AIPriorityRecommendations.Add(new AIPriorityRecommendation
         {
-            Id = Guid.NewGuid(), TicketId = ticketId, RecommendedPriority = TicketPriority.High,
-            Explanation = "AI-EXPLANATION", CreatedAtUtc = now
+            Id = Guid.NewGuid(),
+            TicketId = ticketId,
+            RecommendedPriority = TicketPriority.High,
+            Explanation = "AI-EXPLANATION",
+            CreatedAtUtc = now
         });
         await db.SaveChangesAsync();
         return ticketId;
@@ -316,8 +319,11 @@ public sealed class AuthorizationMatrixHttpTests : IAsyncLifetime
             db.Tickets.Local.Single(t => t.Id == ticketId).Status = TicketStatus.WaitingForApproval;
             db.Approvals.Add(new Approval
             {
-                Id = approvalId, TicketId = ticketId, RequestedByUserId = _admin,
-                ApprovalStatus = ApprovalStatus.Pending, RequestedAtUtc = now
+                Id = approvalId,
+                TicketId = ticketId,
+                RequestedByUserId = _admin,
+                ApprovalStatus = ApprovalStatus.Pending,
+                RequestedAtUtc = now
             });
             await db.SaveChangesAsync();
         }
@@ -352,17 +358,29 @@ public sealed class AuthorizationMatrixHttpTests : IAsyncLifetime
         var relativePath = $"{ticketId:N}/{fileId:N}.txt";
         db.Attachments.Add(new Attachment
         {
-            Id = fileId, TicketId = ticketId, CommentId = internalComment.Id, UploadedByUserId = _admin,
-            OriginalFileName = "staff.txt", StoredFileName = $"{fileId:N}.txt", ContentType = "text/plain",
-            FileSizeBytes = 1, StoragePath = relativePath, UploadedAtUtc = now
+            Id = fileId,
+            TicketId = ticketId,
+            CommentId = internalComment.Id,
+            UploadedByUserId = _admin,
+            OriginalFileName = "staff.txt",
+            StoredFileName = $"{fileId:N}.txt",
+            ContentType = "text/plain",
+            FileSizeBytes = 1,
+            StoragePath = relativePath,
+            UploadedAtUtc = now
         });
         Directory.CreateDirectory(Path.Combine(_attachmentRoot, $"{ticketId:N}"));
         await File.WriteAllTextAsync(Path.Combine(_attachmentRoot, relativePath), "x");
 
         void Status(Guid by, string remarks, int second) => db.TicketStatusHistories.Add(new TicketStatusHistory
         {
-            Id = Guid.NewGuid(), TicketId = ticketId, OldStatus = TicketStatus.New, NewStatus = TicketStatus.InProgress,
-            ChangedByUserId = by, Remarks = remarks, ChangedAtUtc = now.AddSeconds(second)
+            Id = Guid.NewGuid(),
+            TicketId = ticketId,
+            OldStatus = TicketStatus.New,
+            NewStatus = TicketStatus.InProgress,
+            ChangedByUserId = by,
+            Remarks = remarks,
+            ChangedAtUtc = now.AddSeconds(second)
         });
         var otherStaff = requesterId == _admin ? _assignee : _admin;
         Status(otherStaff, $"{StaffText} status", 1);
@@ -371,14 +389,24 @@ public sealed class AuthorizationMatrixHttpTests : IAsyncLifetime
 
         db.TicketPriorityHistories.Add(new TicketPriorityHistory
         {
-            Id = Guid.NewGuid(), TicketId = ticketId, OldPriority = TicketPriority.Low, NewPriority = TicketPriority.High,
-            ChangedByUserId = _admin, Reason = $"{StaffText} priority", ChangedAtUtc = now
+            Id = Guid.NewGuid(),
+            TicketId = ticketId,
+            OldPriority = TicketPriority.Low,
+            NewPriority = TicketPriority.High,
+            ChangedByUserId = _admin,
+            Reason = $"{StaffText} priority",
+            ChangedAtUtc = now
         });
         db.Approvals.Add(new Approval
         {
-            Id = Guid.NewGuid(), TicketId = ticketId, RequestedByUserId = _assignee, DecidedByUserId = _admin,
-            ApprovalStatus = ApprovalStatus.Rejected, ApprovalRemarks = $"{StaffText} rejection",
-            RequestedAtUtc = now, DecidedAtUtc = now
+            Id = Guid.NewGuid(),
+            TicketId = ticketId,
+            RequestedByUserId = _assignee,
+            DecidedByUserId = _admin,
+            ApprovalStatus = ApprovalStatus.Rejected,
+            ApprovalRemarks = $"{StaffText} rejection",
+            RequestedAtUtc = now,
+            DecidedAtUtc = now
         });
         await db.SaveChangesAsync();
         return (ticketId, fileId);
