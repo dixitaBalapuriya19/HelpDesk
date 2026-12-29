@@ -109,8 +109,11 @@ public sealed class Phase103C3IntegratedHttpSmokeTests : IAsyncLifetime
             builder.UseSetting("Email:Port", "587");
             builder.UseSetting("Email:FromAddress", "noreply@helpdesk.local");
             builder.UseSetting("Email:FromName", "HelpDesk");
+            builder.UseSetting("Email:Username", "smoke-user");
+            builder.UseSetting("Email:Password", "smoke-only-password");
             builder.UseSetting("Email:MaxRetries", "1");
             builder.UseSetting("Email:RetryDelayMs", "10");
+            builder.UseSetting("PublicApp:BaseUrl", "https://helpdesk.example.com");
 
             builder.ConfigureServices(services =>
             {
